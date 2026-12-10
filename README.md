@@ -1,0 +1,147 @@
+# NOOK
+
+NOOK is a calm, adaptive learning platform where disciplined study feels genuinely satisfying—not punitive. It is built as a Vercel + Next.js 16 application with Supabase SQL as the secure data layer.
+
+> Core promise: users finish a session thinking, *“I enjoyed learning, I genuinely understand more than before, and I want to continue improving.”*
+
+## What is included
+
+- **Enjoyable learning sessions** — one clear objective, short focused challenges, pause/resume, optional reflection, and a satisfying completion insight.
+- **Evidence-based mastery** — skill mastery is a bounded 0–100 estimate updated from difficulty, correctness, confidence, hints, and time. There is no XP farming.
+- **Adaptive challenge** — gentle, adaptive, and challenging modes choose the next difficulty without overwhelming users.
+- **Positive feedback** — corrections are framed as useful discoveries, never shame.
+- **User autonomy** — session length, difficulty, pace, breaks, goals, reminder time, and motion preferences are controllable.
+- **Meaningful progression** — skill trees, stages, personal bests, and achievements that use only green, white, and grey.
+- **Flow-first interface** — one primary action, minimal noise, clear next steps, and a distraction-free session route.
+- **Ethical gamification** — no leaderboards, punitive streaks, artificial urgency, or infinite reward loops.
+- **Responsive + accessible** — keyboard-visible focus, semantic labels, responsive layouts, and `prefers-reduced-motion` support.
+- **Supabase-ready backend** — authenticated RPCs, RLS policies, profile triggers, goals, attempts, sessions, achievements, and activity events.
+
+## Routes
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Product introduction and calm-value proposition |
+| `/login` | Supabase email/password auth + guided demo entry |
+| `/forgot-password` | Password-reset email request |
+| `/dashboard` | One focused next step, rhythm, goals, and insights |
+| `/learn` | Learning paths, skill map, search, and filters |
+| `/session/[skillId]` | Distraction-free adaptive learning session |
+| `/progress` | Mastery trajectory, skill progression, personal bests, achievements |
+| `/plan` | User-controlled goals, schedule, pace, difficulty, and breaks |
+| `/settings` | Profile, motion, reminders, privacy, export, demo reset |
+| `/api/progress` | Auth-aware progress snapshot (demo fallback without Supabase) |
+| `/api/health` | Deployment health check |
+| `/auth/callback` | Supabase OAuth/email confirmation exchange |
+
+For step-by-step GitHub, Supabase, and Vercel instructions, see [`DEPLOY.md`](DEPLOY.md).
+
+## Quick start
+
+```bash
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### Guided demo
+
+No environment variables are required to explore the full experience. Choose **Explore the guided demo** on `/login`, or open `/dashboard` directly while Supabase is unconfigured. Demo progress persists in browser `localStorage`.
+
+### Supabase
+
+1. Create a Supabase project.
+2. Open **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql).
+3. Copy `.env.example` to `.env.local` and set:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+4. In Supabase **Authentication → URL Configuration**, add `http://localhost:3000/auth/callback`.
+5. Run `npm run dev`.
+
+`SUPABASE_SERVICE_ROLE_KEY` is optional for local demo mode and must only be used on the server. Never prefix it with `NEXT_PUBLIC_`.
+
+## Scripts
+
+```bash
+npm run dev        # Next.js development server
+npm run build      # production build
+npm run start      # serve production build
+npm run lint       # ESLint
+npm run typecheck  # TypeScript without emitting
+npm test           # learning-engine tests
+npm run db:apply   # apply supabase/schema.sql via Management API
+```
+
+## Vercel deployment
+
+1. Push this repository to GitHub.
+2. Import it into Vercel.
+3. Set the environment variables above for Production (and Preview if desired).
+4. Add the Vercel domain to Supabase **Site URL** and **Redirect URLs**.
+5. Deploy. Keep the Supabase schema run once in the SQL editor.
+
+`vercel.json` sets the framework, build command, install command, and Singapore region (`sin1`) for lower latency in Southeast Asia.
+
+## Architecture
+
+```text
+src/
+├── app/
+│   ├── (app)/                 # authenticated-style app routes
+│   │   ├── dashboard/
+│   │   ├── learn/
+│   │   ├── plan/
+│   │   ├── progress/
+│   │   ├── session/[sessionId]/
+│   │   └── settings/
+│   ├── api/                   # progress + health + demo entry
+│   ├── auth/callback/         # Supabase exchange
+│   ├── login/
+│   ├── forgot-password/
+│   └── layout.tsx             # global provider
+├── components/                # shell, dashboard, session, charts, forms
+├── lib/
+│   ├── actions.ts             # validated Server Actions
+│   ├── auth.ts                # cached current-user lookup
+│   ├── data.ts                # server-side dashboard loader
+│   ├── demo-data.ts           # guided content and paths
+│   ├── learning-engine.ts     # adaptive/mastery algorithms
+│   └── supabase/              # browser, server, admin, proxy helpers
+├── providers/app-provider.tsx # local-first state + Supabase sync
+└── proxy.ts                   # Next 16 session refresh + route protection
+supabase/
+└── schema.sql                 # tables, RLS, triggers, RPCs, seeds
+```
+
+## Mastery model
+
+Mastery is intentionally not a reward counter:
+
+- Correct answers contribute evidence weighted by challenge difficulty.
+- Hint use and excessive hesitation modestly reduce evidence quality.
+- Repetition of the same easy challenge has diminishing value.
+- Confidence determines how quickly the estimate can move.
+- Stage thresholds: `new → learning → independent → fluent → mastered`.
+- Feedback celebrates conceptual movement and corrections, not raw activity.
+
+## Product principles
+
+- No punitive streak mechanics.
+- No shame after mistakes.
+- No leaderboards that discourage beginners.
+- No manipulative engagement loops or artificial urgency.
+- Rest does not erase mastery.
+- Users control pace, duration, breaks, and goals.
+- Achievements use green, white, and grey only.
+
+## License
+
+MIT.

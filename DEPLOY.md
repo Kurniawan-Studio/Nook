@@ -1,0 +1,80 @@
+# Deploying NOOK
+
+This project is designed for **GitHub → Vercel → Supabase**.
+
+## 1. Create the GitHub repository
+
+```bash
+cd /root/nook
+git add .
+git commit -m "Initial NOOK learning platform"
+git branch -M main
+git remote add origin https://github.com/YOUR_ACCOUNT/nook.git
+git push -u origin main
+```
+
+Never commit `.env.local`; `.gitignore` already excludes it.
+
+## 2. Create Supabase
+
+1. Create a project at https://supabase.com.
+2. Open **SQL Editor**.
+3. Paste and run the full contents of `supabase/schema.sql`, or use the Management API:
+
+```bash
+SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... npm run db:apply
+```
+4. Open **Authentication → Providers → Email** and ensure it is enabled.
+5. Open **Authentication → URL Configuration**:
+   - Site URL: `https://YOUR-VERCEL-APP.vercel.app`
+   - Redirect URL: `https://YOUR-VERCEL-APP.vercel.app/auth/callback`
+6. Copy:
+   - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
+   - anon public key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - service role key → `SUPABASE_SERVICE_ROLE_KEY` (server only)
+
+## 3. Import into Vercel
+
+1. New Project → import the GitHub repository.
+2. Framework Preset: **Next.js**.
+3. Build Command: `npm run build`
+4. Install Command: `npm install`
+5. Add environment variables:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
+SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
+NEXT_PUBLIC_APP_URL=https://YOUR-VERCEL-APP.vercel.app
+NEXT_PUBLIC_APP_NAME=NOOK
+```
+
+6. Deploy.
+7. After the first deployment, add the final production domain to Supabase URL Configuration and redeploy if necessary.
+
+## 4. Verify
+
+```bash
+curl https://YOUR-VERCEL-APP.vercel.app/api/health
+curl https://YOUR-VERCEL-APP.vercel.app/api/progress
+```
+
+Expected:
+
+- `/api/health` → `{"status":"ok",...}`
+- `/api/progress` → `mode:"demo"` before login, `mode:"supabase"` after login.
+
+## 5. Enable GitHub auto-deploys
+
+Vercel automatically creates deployments on pushes to the selected branch. Keep `main` protected and use pull requests for changes.
+
+## Local production test
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run start
+```
