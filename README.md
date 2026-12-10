@@ -58,15 +58,15 @@ No environment variables are required to explore the full experience. Choose **E
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
-SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_...
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
 4. In Supabase **Authentication → URL Configuration**, add `http://localhost:3000/auth/callback`.
 5. Run `npm run dev`.
 
-`SUPABASE_SERVICE_ROLE_KEY` is optional for local demo mode and must only be used on the server. Never prefix it with `NEXT_PUBLIC_`.
+`SUPABASE_SERVICE_ROLE_KEY` (the `sb_secret_…` key) is optional for local demo mode and must only be used on the server. Never prefix it with `NEXT_PUBLIC_`.
 
 ## Scripts
 

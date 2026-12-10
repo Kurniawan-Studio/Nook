@@ -30,8 +30,8 @@ SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... npm run db:apply
    - Redirect URL: `https://YOUR-VERCEL-APP.vercel.app/auth/callback`
 6. Copy:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
-   - anon public key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - service role key → `SUPABASE_SERVICE_ROLE_KEY` (server only)
+   - Publishable key (formerly *anon public key*, `sb_publishable_…`) → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - Secret key (formerly *service role key*, `sb_secret_…`) → `SUPABASE_SERVICE_ROLE_KEY` (server only, never expose to the browser)
 
 ## 3. Import into Vercel
 
@@ -43,8 +43,8 @@ SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... npm run db:apply
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
-SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_...
 NEXT_PUBLIC_APP_URL=https://YOUR-VERCEL-APP.vercel.app
 NEXT_PUBLIC_APP_NAME=NOOK
 ```
