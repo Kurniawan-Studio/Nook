@@ -1,28 +1,27 @@
 import { cache } from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { defaultPreferences, demoAchievements, demoDashboard, demoPaths } from "@/lib/demo-data";
+import { defaultPreferences, demoAchievements, demoDashboard } from "@/lib/demo-data";
 import { STAGE_LABELS, stageForMastery } from "@/lib/learning-engine";
 import type {
   Achievement,
+  Challenge,
+  ChallengeOption,
   DashboardData,
+  Difficulty,
   LearningGoal,
   LearningPath,
   Skill,
   UserPreferences,
+  WeeklyActivity,
 } from "@/lib/types";
 
 type SkillRow = {
-  id: string;
   slug: string;
-  path_id: string;
+  path_slug: string;
   title: string;
   description: string;
-  mastery: number;
-  confidence: number;
-  attempts: number;
   order_index: number;
-  last_practiced_at: string | null;
   prerequisite_skill_slug: string | null;
   next_skill_slug: string | null;
 };
@@ -37,20 +36,140 @@ type GoalRow = {
   completed: boolean;
 };
 
+type AchievementRow = {
+  slug: string;
+  name: string;
+  description: string;
+  icon: string;
+  tone: string;
+};
+
+type StatsPayload = {
+  skills?: Array<{
+    slug: string;
+    mastery: number;
+    confidence: number;
+    attempts: number;
+    lastPracticedAt: string | null;
+  }>;
+  weekly?: Array<{
+    day: string;
+    date: string;
+    minutes: number;
+    masteryDelta: number;
+    sessions: number;
+    isToday: boolean;
+  }>;
+  personalBest?: { label: string; value: string; detail: string };
+  achievements?: Array<{
+    slug: string;
+    progress: number;
+    earned: boolean;
+    earnedAt: string | null;
+  }>;
+};
+
+const EMPTY_PERSONAL_BEST = {
+  label: "Longest focused session",
+  value: "—",
+  detail: "Finish a session to set your first benchmark.",
+};
+
+const CHALLENGE_TYPES = ["multiple-choice", "true-false", "ordering", "short-answer"] as const;
+
+type ChallengeRow = {
+  id: string;
+  skill_slug: string;
+  type: string;
+  difficulty: number;
+  eyebrow: string;
+  prompt: string;
+  context: string | null;
+  options: unknown;
+  correct_option_id: string | null;
+  accepted_answers: string[] | null;
+  correct_order: string[] | null;
+  explanation: string;
+  misconception: string | null;
+  hint: string;
+  estimated_minutes: number;
+};
+
+/** "Sampling & Bias" reads better as "Sampling Bias" than as "Sampling &". */
+function shortTitle(title: string) {
+  return title
+    .split(" ")
+    .filter((word) => word !== "&")
+    .slice(0, 2)
+    .join(" ");
+}
+
+/** A calm, honest zero-week for accounts that have not practised yet. */
+function emptyWeek(): WeeklyActivity[] {
+  const days: WeeklyActivity[] = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const date = new Date();
+    date.setDate(date.getDate() - offset);
+    days.push({
+      day: date.toLocaleDateString("en-US", { weekday: "short" }),
+      minutes: 0,
+      masteryDelta: 0,
+      sessions: 0,
+      isToday: offset === 0,
+    });
+  }
+  return days;
+}
+
+function toChallenge(row: ChallengeRow): Challenge | null {
+  if (!CHALLENGE_TYPES.includes(row.type as (typeof CHALLENGE_TYPES)[number])) return null;
+  const options = Array.isArray(row.options)
+    ? (row.options as ChallengeOption[]).filter(
+        (option) => option && typeof option.id === "string" && typeof option.label === "string",
+      )
+    : undefined;
+
+  return {
+    id: row.id,
+    skillId: row.skill_slug,
+    type: row.type as Challenge["type"],
+    difficulty: Math.min(4, Math.max(1, Number(row.difficulty))) as Difficulty,
+    eyebrow: row.eyebrow,
+    prompt: row.prompt,
+    context: row.context ?? undefined,
+    options: options?.length ? options : undefined,
+    correctOptionId: row.correct_option_id ?? undefined,
+    acceptedAnswers: row.accepted_answers ?? undefined,
+    correctOrder: row.correct_order ?? undefined,
+    explanation: row.explanation,
+    misconception: row.misconception ?? undefined,
+    hint: row.hint,
+    estimatedMinutes: Number(row.estimated_minutes ?? 2),
+  };
+}
+
 export const loadDashboardData = cache(async (): Promise<DashboardData> => {
   if (!isSupabaseConfigured()) return demoDashboard;
   const user = await getCurrentUser();
   if (!user) return demoDashboard;
 
   const supabase = await createClient();
-  const [pathsResult, goalsResult, achievementsResult, eventsResult] = await Promise.all([
+  const [pathsResult, goalsResult, eventsResult, catalogResult, statsResult] = await Promise.all([
     supabase.from("learning_paths").select("*, skills(*)"),
     supabase.from("learning_goals").select("*"),
-    supabase.from("user_achievements").select("*, achievements(*)"),
-    supabase.from("activity_events").select("*").order("created_at", { ascending: false }).limit(8),
+    supabase
+      .from("activity_events")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(8),
+    supabase.from("achievements").select("*").order("sort_order", { ascending: true }),
+    supabase.rpc("nook_dashboard_stats"),
   ]);
 
   if (pathsResult.error || !pathsResult.data?.length) return demoDashboard;
+
+  const stats = (statsResult.data ?? {}) as StatsPayload;
+  const progressBySkill = new Map((stats.skills ?? []).map((row) => [row.slug, row]));
 
   const paths: LearningPath[] = pathsResult.data.map((path) => {
     const icon = ["chart", "atom", "layers", "code"].includes(path.icon)
@@ -59,37 +178,42 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
     const color = ["forest", "sage", "sand", "slate"].includes(path.color)
       ? (path.color as LearningPath["color"])
       : "forest";
+
     const skills = ((path.skills as SkillRow[] | undefined) ?? [])
       .sort((a, b) => a.order_index - b.order_index)
-      .map((skill): Skill => ({
-        id: skill.slug,
-        title: skill.title,
-        shortTitle: skill.title.split(" ").slice(0, 2).join(" "),
-        description: skill.description,
-        mastery: Math.round(skill.mastery),
-        confidence: Number(skill.confidence),
-        stage: stageForMastery(skill.mastery),
-        attempts: skill.attempts,
-        lastPracticed: skill.last_practiced_at ?? "",
-        prerequisites: skill.prerequisite_skill_slug ? [skill.prerequisite_skill_slug] : [],
-        nextSkillId: skill.next_skill_slug ?? undefined,
-      }));
+      .map((skill): Skill => {
+        const progress = progressBySkill.get(skill.slug);
+        const mastery = Math.round(Number(progress?.mastery ?? 0));
+        return {
+          id: skill.slug,
+          title: skill.title,
+          shortTitle: shortTitle(skill.title),
+          description: skill.description,
+          mastery,
+          confidence: Number(progress?.confidence ?? 0),
+          stage: stageForMastery(mastery),
+          attempts: Number(progress?.attempts ?? 0),
+          lastPracticed: progress?.lastPracticedAt ?? "",
+          prerequisites: skill.prerequisite_skill_slug ? [skill.prerequisite_skill_slug] : [],
+          nextSkillId: skill.next_skill_slug ?? undefined,
+        };
+      });
+
+    const average = skills.length
+      ? Math.round(skills.reduce((sum, skill) => sum + skill.mastery, 0) / skills.length)
+      : 0;
 
     return {
       id: path.slug,
       slug: path.slug,
       title: path.title,
-      shortTitle: path.title.split(" ").slice(0, 2).join(" "),
+      shortTitle: shortTitle(path.title),
       description: path.description,
       category: path.category,
       icon,
       color,
-      progress: skills.length
-        ? Math.round(skills.reduce((sum, skill) => sum + skill.mastery, 0) / skills.length)
-        : 0,
-      mastery: skills.length
-        ? Math.round(skills.reduce((sum, skill) => sum + skill.mastery, 0) / skills.length)
-        : 0,
+      progress: average,
+      mastery: average,
       estimatedMinutes: path.estimated_minutes ?? 15,
       nextSkillId: path.next_skill_slug ?? skills[0]?.id ?? "",
       skills,
@@ -106,12 +230,32 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
     completed: goal.completed,
   }));
 
-  const achievements: Achievement[] = demoAchievements.map((achievement) => {
-    const row = (achievementsResult.data ?? []).find(
-      (item: { achievement_id?: string; achievements?: { slug?: string } }) =>
-        item.achievements?.slug === achievement.id,
-    );
-    return row ? { ...achievement, earned: true } : achievement;
+  const statsByAchievement = new Map((stats.achievements ?? []).map((row) => [row.slug, row]));
+  const catalog: AchievementRow[] =
+    catalogResult.data?.length
+      ? (catalogResult.data as AchievementRow[])
+      : demoAchievements.map((achievement) => ({
+          slug: achievement.id,
+          name: achievement.name,
+          description: achievement.description,
+          icon: achievement.icon,
+          tone: achievement.tone,
+        }));
+
+  const achievements: Achievement[] = catalog.map((row) => {
+    const stat = statsByAchievement.get(row.slug);
+    return {
+      id: row.slug,
+      name: row.name,
+      description: row.description,
+      icon: (["seed", "compass", "spark", "layers", "anchor", "crown"].includes(row.icon)
+        ? row.icon
+        : "seed") as Achievement["icon"],
+      tone: (["green", "white", "grey"].includes(row.tone) ? row.tone : "green") as Achievement["tone"],
+      earned: Boolean(stat?.earned),
+      earnedAt: stat?.earnedAt ?? undefined,
+      progress: Math.max(0, Math.min(1, Number(stat?.progress ?? 0))),
+    };
   });
 
   const events = (eventsResult.data ?? []).map((event: Record<string, unknown>) => ({
@@ -123,12 +267,23 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
     skillId: event.skill_slug ? String(event.skill_slug) : undefined,
   }));
 
+  const weekly = (stats.weekly ?? []).map(
+    (day): WeeklyActivity => ({
+      day: day.day,
+      minutes: Number(day.minutes ?? 0),
+      masteryDelta: Number(day.masteryDelta ?? 0),
+      sessions: Number(day.sessions ?? 0),
+      isToday: Boolean(day.isToday),
+    }),
+  );
+
   return {
-    ...demoDashboard,
-    paths: paths.length ? paths : demoPaths,
+    paths,
     goals,
     achievements,
-    recentEvents: events.length ? events : demoDashboard.recentEvents,
+    weeklyActivity: weekly.length ? weekly : emptyWeek(),
+    recentEvents: events,
+    personalBest: stats.personalBest ?? EMPTY_PERSONAL_BEST,
   };
 });
 
@@ -165,6 +320,28 @@ export const loadUserPreferences = cache(async () => {
     learningGoal: (data.learning_goal as string | null) ?? defaults.learningGoal,
     weeklyDays: (data.weekly_days as number[] | null) ?? defaults.weeklyDays,
   } satisfies UserPreferences;
+});
+
+/**
+ * The challenge bank lives in Supabase so the catalog can grow without a
+ * deploy. The guided demo keeps using its bundled copy.
+ */
+export const loadSkillChallenges = cache(async (skillSlug: string): Promise<Challenge[]> => {
+  if (!isSupabaseConfigured() || !skillSlug) return [];
+  const user = await getCurrentUser();
+  if (!user) return [];
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("challenges")
+    .select("*")
+    .eq("skill_slug", skillSlug)
+    .order("difficulty", { ascending: true });
+
+  if (!data?.length) return [];
+  return (data as ChallengeRow[])
+    .map(toChallenge)
+    .filter((challenge): challenge is Challenge => challenge !== null);
 });
 
 export async function loadProgressSnapshot() {

@@ -168,13 +168,22 @@ function fallbackChallenges(skill: Skill): Challenge[] {
   ];
 }
 
-export function SessionPlayer({ skillId }: { skillId: string }) {
+export function SessionPlayer({
+  skillId,
+  challenges,
+}: {
+  skillId: string;
+  challenges?: Challenge[];
+}) {
   const router = useRouter();
   const { dashboard, preferences, completeSession } = useApp();
   const path = dashboard.paths.find((item) => item.skills.some((skill) => skill.id === skillId));
   const skill = path?.skills.find((item) => item.id === skillId) ?? dashboard.paths[0].skills[0];
   const activePath = path ?? dashboard.paths[0];
-  const specificChallenges = demoChallenges.filter((challenge) => challenge.skillId === skillId);
+  // The challenge bank comes from Supabase when it is configured; the bundled
+  // copy keeps the guided demo (and skills without a bank yet) working.
+  const challengeSource = challenges?.length ? challenges : demoChallenges;
+  const specificChallenges = challengeSource.filter((challenge) => challenge.skillId === skillId);
   const challengePool = specificChallenges.length ? specificChallenges : fallbackChallenges(skill);
 
   const targetQuestions = clamp(Math.round(preferences.sessionLength / 4), 3, 6);

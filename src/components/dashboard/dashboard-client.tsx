@@ -230,6 +230,11 @@ export function DashboardClient() {
             <Link href="/progress" className="button-ghost">Full progress <ArrowRight size={14} /></Link>
           </div>
           <div className="mt-5 divide-y divide-line">
+            {dashboard.recentEvents.length === 0 && (
+              <p className="py-4 text-xs leading-5 text-ink-faint">
+                Nothing yet. Finish a session and what changed will show up here.
+              </p>
+            )}
             {dashboard.recentEvents.slice(0, 3).map((event) => {
               const Icon = event.kind === "correction" ? RotateCcw : event.kind === "milestone" ? Sparkles : event.kind === "mastery" ? TrendingUp : BookOpen;
               return (

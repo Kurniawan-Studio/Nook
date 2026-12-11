@@ -53,7 +53,7 @@ No environment variables are required to explore the full experience. Choose **E
 ### Supabase
 
 1. Create a Supabase project.
-2. Open **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql).
+2. Open **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql) — it creates the tables, Row Level Security policies, the RPCs the app calls (`nook_dashboard_stats`, `complete_learning_session`, `record_challenge_attempt`) and the seed catalog. Running it again is safe.
 3. Copy `.env.example` to `.env.local` and set:
 
 ```env

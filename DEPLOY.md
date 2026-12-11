@@ -24,6 +24,12 @@ Never commit `.env.local`; `.gitignore` already excludes it.
 ```bash
 SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... npm run db:apply
 ```
+
+The script is idempotent — running it twice is safe. It creates the content
+tables (`learning_paths`, `skills`, `challenges`, `achievements`), the per-user
+state tables, Row Level Security policies, the RPCs the app calls
+(`nook_dashboard_stats`, `complete_learning_session`,
+`record_challenge_attempt`) and the seed catalog.
 4. Open **Authentication → Providers → Email** and ensure it is enabled.
 5. Open **Authentication → URL Configuration**:
    - Site URL: `https://YOUR-VERCEL-APP.vercel.app`

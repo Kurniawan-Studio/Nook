@@ -144,9 +144,11 @@ const preferenceSchema = z.object({
   reminders: z.boolean(),
   reminderTime: z.string().regex(/^\d{2}:\d{2}$/),
   learningGoal: z.string().trim().max(240),
+  // Any subset of weekdays is valid (0 = Sunday … 6 = Saturday). The UI toggles
+  // days one by one, so requiring exactly seven entries rejected every save.
   weeklyDays: z
     .array(z.number().int().min(0).max(6))
-    .length(7)
+    .max(7)
     .transform((days) => [...new Set(days)].sort((a, b) => a - b)),
 });
 
