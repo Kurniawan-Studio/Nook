@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
+import { askAssistant } from "@/lib/assistant";
 import {
   createAdminClient,
   createClient,
@@ -180,6 +181,40 @@ export async function updatePinAction(
 
   revalidatePath("/settings");
   return { success: true, message: "Your new PIN is ready. Use it next time you sign in." };
+}
+
+const helpSchema = z.object({
+  question: z.string().trim().min(1).max(800),
+  topic: z.string().trim().max(120).optional(),
+  options: z.array(z.string().trim().max(200)).max(8).optional(),
+  fallback: z.string().trim().min(1).max(400),
+});
+
+/**
+ * A learner can ask for a clearer explanation of the question in front of
+ * them. The answer is never sent to the assistant, and every call is checked
+ * for a signed-in learner.
+ */
+export async function askForHelpAction(input: {
+  question: string;
+  topic?: string;
+  options?: string[];
+  fallback: string;
+}) {
+  const parsed = helpSchema.safeParse(input);
+  if (!parsed.success) return { success: false, error: "We couldn't read that question." };
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to ask for help." };
+
+  const reply = await askAssistant({
+    question: parsed.data.question,
+    topic: parsed.data.topic,
+    options: parsed.data.options,
+    fallback: parsed.data.fallback,
+  });
+
+  return { success: true, text: reply.text, source: reply.source };
 }
 
 export async function signOutAction() {

@@ -550,6 +550,7 @@ export function SessionPlayer({
           onChange={setResponse}
           hintVisible={hintVisible}
           onRevealHint={revealHint}
+          topic={skill.title}
         />
 
         <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -1,13 +1,18 @@
 /**
- * Optional assistant support.
+ * Optional in-session assistant.
  *
- * When a Google AI key is configured, the app can offer extra help while a
- * learner works: a simpler explanation, a nudge in the right direction, or a
- * fresh example. Without a key the product still works — every hint comes
- * from the question itself.
+ * The learner can ask for a clearer explanation of the question in front of
+ * them. The assistant never receives the answer, so it cannot spoil the
+ * exercise. Without a key the product still works: the hint that ships with
+ * the question is used instead.
+ *
+ * Server-side only. The key must never reach the browser.
  */
 
 const GOOGLE_KEY = process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY;
+
+const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
+const MODELS = ["gemini-3.5-flash", "gemini-3-flash-preview", "gemini-3.5-flash-lite"];
 
 export function isAssistantEnabled() {
   return Boolean(GOOGLE_KEY);
@@ -18,58 +23,85 @@ export type AssistantReply = {
   source: "assistant" | "catalogue";
 };
 
+function buildPrompt({
+  question,
+  topic,
+  options,
+}: {
+  question: string;
+  topic?: string;
+  options?: string[];
+}) {
+  return [
+    "You are a calm, patient tutor helping one person understand a concept.",
+    "Rules:",
+    "- Reply in at most three short sentences.",
+    "- Never name or imply which option is correct.",
+    "- Explain the idea behind the question, not the answer itself.",
+    "- Use plain words and no markdown.",
+    topic ? `Topic: ${topic}` : "",
+    `Question: ${question}`,
+    options?.length ? `Answer choices (do not pick one): ${options.join(" | ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+async function callModel(model: string, prompt: string) {
+  const response = await fetch(`${API_BASE}/models/${model}:generateContent`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": GOOGLE_KEY ?? "",
+    },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      // The budget has to cover the model's own reasoning, otherwise the
+      // answer arrives cut in half.
+      generationConfig: { temperature: 0.4, maxOutputTokens: 1024 },
+    }),
+  });
+
+  if (!response.ok) return null;
+  const payload = (await response.json()) as {
+    candidates?: Array<{
+      finishReason?: string;
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+  const candidate = payload.candidates?.[0];
+  if (!candidate || candidate.finishReason === "MAX_TOKENS") return null;
+  const text = candidate.content?.parts?.[0]?.text?.trim();
+  return text ? text : null;
+}
+
 /**
- * Asks the assistant for a gentler way to explain the current question.
- * Any failure falls back to the hint that ships with the question.
+ * Asks for a gentler way to explain the current question.
+ * Any failure falls back to the hint that belongs to the question.
  */
 export async function askAssistant({
   question,
-  context,
+  topic,
+  options,
   fallback,
 }: {
   question: string;
-  context?: string;
+  topic?: string;
+  options?: string[];
   fallback: string;
 }): Promise<AssistantReply> {
   if (!GOOGLE_KEY) return { text: fallback, source: "catalogue" };
 
-  try {
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": GOOGLE_KEY },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: [
-                    "You are a calm tutor helping one learner understand a concept.",
-                    "Give at most three short sentences that make the idea clearer.",
-                    "Never reveal the answer outright.",
-                    context ? `Topic: ${context}` : "",
-                    `Question: ${question}`,
-                  ]
-                    .filter(Boolean)
-                    .join("\n"),
-                },
-              ],
-            },
-          ],
-        }),
-      },
-    );
+  const prompt = buildPrompt({ question, topic, options });
 
-    if (!response.ok) return { text: fallback, source: "catalogue" };
-    const payload = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = payload.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    if (!text) return { text: fallback, source: "catalogue" };
-    return { text, source: "assistant" };
-  } catch {
-    return { text: fallback, source: "catalogue" };
+  for (const model of MODELS) {
+    try {
+      const text = await callModel(model, prompt);
+      if (text) return { text, source: "assistant" };
+    } catch {
+      // Try the next model; the built-in hint is the final fallback.
+    }
   }
+
+  return { text: fallback, source: "catalogue" };
 }

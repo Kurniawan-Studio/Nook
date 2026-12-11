@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, GripVertical, Lightbulb } from "lucide-react";
 import { DIFFICULTY_LABELS } from "@/lib/learning-engine";
+import { HelpButton } from "@/components/learning/help-button";
 import type { Challenge } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +14,7 @@ export function ChallengeCard({
   correct,
   hintVisible,
   onRevealHint,
+  topic,
 }: {
   challenge: Challenge;
   response: string | string[];
@@ -21,6 +23,7 @@ export function ChallengeCard({
   correct?: boolean;
   hintVisible: boolean;
   onRevealHint: () => void;
+  topic?: string;
 }) {
   const selected = typeof response === "string" ? response : "";
 
@@ -152,9 +155,17 @@ export function ChallengeCard({
 
       <div className="mt-6 min-h-11">
         {!hintVisible ? (
-          <button type="button" onClick={onRevealHint} className="button-ghost !px-1 text-ink-faint hover:!bg-transparent hover:!text-pine">
-            <Lightbulb size={14} /> Need a small hint?
-          </button>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+            <button type="button" onClick={onRevealHint} className="button-ghost !px-1 text-ink-faint hover:!bg-transparent hover:!text-pine">
+              <Lightbulb size={14} /> Need a small hint?
+            </button>
+            <HelpButton
+              question={challenge.prompt}
+              topic={topic}
+              options={challenge.options?.map((option) => option.label)}
+              fallback={challenge.hint}
+            />
+          </div>
         ) : (
           <div className="animate-rise flex gap-3 rounded-2xl border border-sand bg-warm-white px-4 py-3">
             <Lightbulb size={16} className="mt-0.5 shrink-0 text-[#8a6b2f]" />
