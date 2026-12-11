@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, ChevronRight, Clock3, FileText, Sparkles } from "lucide-react";
 import { MasteryPill } from "@/components/mastery-pill";
 import { MaterialComposer } from "@/components/material/material-composer";
+import { MaterialRetryButton, materialNeedsRetry } from "@/components/material/material-retry-button";
 import { useApp } from "@/providers/app-provider";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +69,9 @@ export function MaterialsPanel() {
                     <Link href={`/material/${nextSkill.id}`} className="button-secondary !min-h-9 !text-xs">
                       {nextSkill.mastery > 0 ? "Continue" : "Start"} <ArrowRight size={14} />
                     </Link>
+                  ) : null}
+                  {materialNeedsRetry(material) ? (
+                    <MaterialRetryButton materialId={material.id} />
                   ) : null}
                 </div>
 

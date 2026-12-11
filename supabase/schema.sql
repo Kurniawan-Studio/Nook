@@ -1367,6 +1367,12 @@ grant select, insert, update, delete on public.material_challenges to authentica
 grant select, insert, update, delete on public.material_attempts   to authenticated;
 grant select, insert, update, delete on public.material_sessions   to authenticated;
 
+grant select, insert, update, delete on public.learning_materials  to service_role;
+grant select, insert, update, delete on public.material_skills     to service_role;
+grant select, insert, update, delete on public.material_challenges to service_role;
+grant select, insert, update, delete on public.material_attempts   to service_role;
+grant select, insert, update, delete on public.material_sessions   to service_role;
+
 -- Commits a finished session on a learner-owned material. Idempotent per
 -- session id and safe against retries.
 create or replace function public.complete_material_session(

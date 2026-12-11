@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { MasteryPill } from "@/components/mastery-pill";
 import { MaterialComposer } from "@/components/material/material-composer";
+import { MaterialRetryButton, materialNeedsRetry } from "@/components/material/material-retry-button";
 import { useApp } from "@/providers/app-provider";
 import { cn } from "@/lib/utils";
 
@@ -157,6 +158,12 @@ export function LearnClient() {
                       >
                         {nextSkill.mastery > 0 ? "Continue" : "Start"} <ArrowRight size={14} />
                       </Link>
+                    ) : null}
+
+                    {materialNeedsRetry(material) ? (
+                      <div className="mt-5">
+                        <MaterialRetryButton materialId={material.id} />
+                      </div>
                     ) : null}
                   </article>
                 );

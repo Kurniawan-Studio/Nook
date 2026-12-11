@@ -11,6 +11,7 @@ import { isAssistantEnabled } from "@/lib/assistant";
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const MODELS = ["gemini-3.5-flash", "gemini-3-flash-preview", "gemini-3.5-flash-lite"];
+const MODEL_TIMEOUT_MS = 70_000;
 
 const optionSchema = z.object({
   id: z.string().min(1).max(40),
@@ -120,6 +121,8 @@ async function callModel(model: string, prompt: string) {
       "Content-Type": "application/json",
       "x-goog-api-key": process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY ?? "",
     },
+    // A model that stops answering must not hold the learner waiting.
+    signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {

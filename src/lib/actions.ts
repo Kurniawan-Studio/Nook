@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { askAssistant } from "@/lib/assistant";
@@ -245,6 +246,99 @@ const materialSchema = z.object({
 });
 
 /**
+ * Turns a saved material into concepts and questions. Runs after the response
+ * so the learner is never kept waiting for the model.
+ */
+async function buildMaterialQuestions(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  input: { materialId: string; userId: string; title: string; body: string },
+) {
+  const markFailed = async (note: string) => {
+    await supabase
+      .from("learning_materials")
+      .update({ status: "failed", note })
+      .eq("id", input.materialId)
+      .eq("user_id", input.userId);
+  };
+
+  try {
+    const plan = await buildMaterialPlan({ title: input.title, body: input.body });
+    if (!plan) {
+      await markFailed("Questions could not be built yet. Try again.");
+      return;
+    }
+
+    // Start from a clean slate so a retry never doubles the questions.
+    const { error: clearError } = await supabase
+      .from("material_skills")
+      .delete()
+      .eq("material_id", input.materialId);
+    if (clearError) {
+      await markFailed("Questions could not be prepared yet. Try again.");
+      return;
+    }
+
+    const skillRows = plan.skills.map((skill, index) => ({
+      material_id: input.materialId,
+      user_id: input.userId,
+      slug: `s${index + 1}-${slugify(skill.title)}`,
+      title: skill.title,
+      summary: skill.summary,
+      order_index: index,
+    }));
+
+    const { data: insertedSkills, error: skillError } = await supabase
+      .from("material_skills")
+      .insert(skillRows)
+      .select("id, slug, order_index");
+
+    if (skillError || !insertedSkills?.length) {
+      await markFailed("Questions could not be prepared yet. Try again.");
+      return;
+    }
+
+    const challengeRows = plan.skills.flatMap((skill, skillIndex) => {
+      const skillRow = insertedSkills.find((row) => row.order_index === skillIndex);
+      if (!skillRow) return [];
+      return skill.challenges.map((challenge, challengeIndex) => ({
+        material_id: input.materialId,
+        skill_id: skillRow.id,
+        user_id: input.userId,
+        challenge_key: `c${skillIndex + 1}-${challengeIndex + 1}`,
+        type: challenge.type,
+        difficulty: challenge.difficulty,
+        prompt: challenge.prompt,
+        options: challenge.options ?? null,
+        correct_option_id: challenge.correctOptionId ?? null,
+        accepted_answers: challenge.acceptedAnswers ?? null,
+        correct_order: challenge.correctOrder ?? null,
+        explanation: challenge.explanation,
+        hint: challenge.hint,
+        order_index: challengeIndex,
+      }));
+    });
+
+    if (challengeRows.length) {
+      const { error: challengeError } = await supabase
+        .from("material_challenges")
+        .insert(challengeRows);
+      if (challengeError) {
+        await markFailed("Questions could not be saved yet. Try again.");
+        return;
+      }
+    }
+
+    await supabase
+      .from("learning_materials")
+      .update({ status: "ready", note: null })
+      .eq("id", input.materialId)
+      .eq("user_id", input.userId);
+  } catch {
+    await markFailed("Questions could not be built yet. Try again.");
+  }
+}
+
+/**
  * The learner brings their own material. It is stored first, then turned into
  * skills and questions. Nothing is shared, and nothing is replaced by a
  * template.
@@ -275,84 +369,48 @@ export async function createMaterialAction(input: { title: string; body: string 
     return { success: false, error: "We couldn't save your material. Try again." };
   }
 
-  const plan = await buildMaterialPlan({
-    title: parsed.data.title,
-    body: parsed.data.body,
-  });
-
-  if (!plan) {
-    await supabase
-      .from("learning_materials")
-      .update({ status: "failed", note: "Questions could not be built yet." })
-      .eq("id", material.id);
-    return {
-      success: false,
+  // The questions are built after the response, so a slow model never blocks
+  // the learner.
+  after(() =>
+    buildMaterialQuestions(supabase, {
       materialId: material.id,
-      error: "Your material is saved, but questions could not be built yet. Try again shortly.",
-    };
-  }
-
-  const skillRows = plan.skills.map((skill, index) => ({
-    material_id: material.id,
-    user_id: user.id,
-    slug: `s${index + 1}-${slugify(skill.title)}`,
-    title: skill.title,
-    summary: skill.summary,
-    order_index: index,
-  }));
-
-  const { data: insertedSkills, error: skillError } = await supabase
-    .from("material_skills")
-    .insert(skillRows)
-    .select("id, slug, order_index");
-
-  if (skillError || !insertedSkills?.length) {
-    await supabase
-      .from("learning_materials")
-      .update({ status: "failed", note: "Questions could not be saved yet." })
-      .eq("id", material.id);
-    return { success: false, materialId: material.id, error: "We couldn't prepare your questions." };
-  }
-
-  const challengeRows = plan.skills.flatMap((skill, skillIndex) => {
-    const skillRow = insertedSkills.find((row) => row.order_index === skillIndex);
-    if (!skillRow) return [];
-    return skill.challenges.map((challenge, challengeIndex) => ({
-      material_id: material.id,
-      skill_id: skillRow.id,
-      user_id: user.id,
-      challenge_key: `c${skillIndex + 1}-${challengeIndex + 1}`,
-      type: challenge.type,
-      difficulty: challenge.difficulty,
-      prompt: challenge.prompt,
-      options: challenge.options ?? null,
-      correct_option_id: challenge.correctOptionId ?? null,
-      accepted_answers: challenge.acceptedAnswers ?? null,
-      correct_order: challenge.correctOrder ?? null,
-      explanation: challenge.explanation,
-      hint: challenge.hint,
-      order_index: challengeIndex,
-    }));
-  });
-
-  if (challengeRows.length) {
-    const { error: challengeError } = await supabase
-      .from("material_challenges")
-      .insert(challengeRows);
-    if (challengeError) {
-      await supabase
-        .from("learning_materials")
-        .update({ status: "failed", note: "Questions could not be saved yet." })
-        .eq("id", material.id);
-      return { success: false, materialId: material.id, error: "We couldn't save your questions." };
-    }
-  }
-
-  await supabase.from("learning_materials").update({ status: "ready" }).eq("id", material.id);
+      userId: user.id,
+      title: parsed.data.title,
+      body: parsed.data.body,
+    }),
+  );
 
   revalidatePath("/dashboard");
   revalidatePath("/learn");
-  return { success: true, materialId: material.id };
+  return { success: true, materialId: material.id, pending: true };
+}
+
+/** Builds the questions again for a material that could not be finished. */
+export async function rebuildMaterialAction(materialId: string) {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to continue." };
+
+  const supabase = await createClient();
+  const { data: material } = await supabase
+    .from("learning_materials")
+    .select("id, title, body, status")
+    .eq("id", materialId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!material) return { success: false, error: "We couldn't find that material." };
+  if (material.status === "ready") return { success: true };
+
+  after(() =>
+    buildMaterialQuestions(supabase, {
+      materialId: material.id,
+      userId: user.id,
+      title: material.title,
+      body: material.body,
+    }),
+  );
+
+  return { success: true, pending: true };
 }
 
 const materialSessionSchema = z.object({

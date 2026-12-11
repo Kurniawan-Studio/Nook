@@ -89,6 +89,30 @@ export function AppProvider({
     applyPayload(payload);
   }, [applyPayload]);
 
+  const building = materials.some((material) => material.status === "pending");
+
+  useEffect(() => {
+    if (!building) return;
+    let cancelled = false;
+    const startedAt = Date.now();
+    // The questions are built in the background, so the page keeps checking
+    // until they are ready.
+    const timer = setInterval(() => {
+      if (cancelled) return;
+      if (Date.now() - startedAt > 3 * 60_000) {
+        clearInterval(timer);
+        return;
+      }
+      fetchProgress().then((payload) => {
+        if (!cancelled) applyPayload(payload);
+      });
+    }, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [building, applyPayload]);
+
   useEffect(() => {
     let cancelled = false;
     // The server already sent the first state; this only catches up on

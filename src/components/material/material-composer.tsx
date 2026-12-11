@@ -30,7 +30,7 @@ export function MaterialComposer() {
       setTitle("");
       setBody("");
       setOpen(false);
-      setMessage("Your material is ready. Pick a concept to start.");
+      setMessage("Your material is saved. Your questions are being built now.");
       await refresh();
     });
   }
@@ -92,7 +92,7 @@ export function MaterialComposer() {
         >
           {pending ? (
             <>
-              <Loader2 size={16} className="animate-spin" /> Building your questions…
+              <Loader2 size={16} className="animate-spin" /> Saving your material…
             </>
           ) : (
             <>
@@ -105,7 +105,8 @@ export function MaterialComposer() {
         </button>
       </div>
       <p className="text-[0.62rem] leading-5 text-ink-faint">
-        Takes a few seconds. You will get concepts and questions built only from what you pasted.
+        Your material is saved right away. The questions are built from it in the background, usually
+        within a minute.
       </p>
     </div>
   );

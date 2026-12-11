@@ -43,3 +43,9 @@ grant select, insert, update, delete on public.material_skills     to authentica
 grant select, insert, update, delete on public.material_challenges to authenticated;
 grant select, insert, update, delete on public.material_attempts   to authenticated;
 grant select, insert, update, delete on public.material_sessions   to authenticated;
+
+grant select, insert, update, delete on public.learning_materials  to service_role;
+grant select, insert, update, delete on public.material_skills     to service_role;
+grant select, insert, update, delete on public.material_challenges to service_role;
+grant select, insert, update, delete on public.material_attempts   to service_role;
+grant select, insert, update, delete on public.material_sessions   to service_role;
