@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { loadDashboardData, loadProgressSnapshot, loadUserPreferences } from "@/lib/data";
+import { loadDashboardData, loadProgressSnapshot, loadUserMaterials, loadUserPreferences } from "@/lib/data";
 import { emptyDashboard } from "@/lib/empty-state";
 import { defaultPreferences } from "@/lib/preferences";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
@@ -25,10 +25,11 @@ export async function GET() {
     );
   }
 
-  const [snapshot, dashboard, preferences] = await Promise.all([
+  const [snapshot, dashboard, preferences, materials] = await Promise.all([
     loadProgressSnapshot(),
     loadDashboardData(),
     loadUserPreferences(),
+    loadUserMaterials(),
   ]);
 
   return NextResponse.json({
@@ -36,6 +37,7 @@ export async function GET() {
     progress: snapshot,
     dashboard,
     preferences,
+    materials,
     goals: dashboard.goals,
     recentEvents: dashboard.recentEvents,
   });

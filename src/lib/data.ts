@@ -12,7 +12,9 @@ import type {
   DashboardData,
   Difficulty,
   LearningGoal,
+  LearningMaterial,
   LearningPath,
+  MaterialSkillContext,
   Skill,
   UserPreferences,
   WeeklyActivity,
@@ -127,6 +129,166 @@ function toChallenge(row: ChallengeRow): Challenge | null {
     estimatedMinutes: Number(row.estimated_minutes ?? 2),
   };
 }
+
+/**
+ * The learner's own materials: the title they gave, the text they pasted,
+ * and the skills that were built from it.
+ */
+export const loadUserMaterials = cache(async (): Promise<LearningMaterial[]> => {
+  if (!isSupabaseConfigured()) return [];
+  const user = await getCurrentUser();
+  if (!user) return [];
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("learning_materials")
+    .select("*, material_skills(*)")
+    .order("created_at", { ascending: false })
+    .limit(30);
+
+  return (data ?? []).map((row: Record<string, unknown>) => {
+    const skills = ((row.material_skills as MaterialSkillRow[] | undefined) ?? [])
+      .sort((a, b) => a.order_index - b.order_index)
+      .map((skill) => ({
+        id: skill.id,
+        slug: skill.slug,
+        title: skill.title,
+        summary: skill.summary,
+        orderIndex: skill.order_index,
+        mastery: Math.round(Number(skill.mastery ?? 0)),
+        confidence: Number(skill.confidence ?? 0),
+        attempts: Number(skill.attempts ?? 0),
+        lastPracticed: skill.last_practiced_at ?? "",
+      }));
+
+    return {
+      id: String(row.id),
+      title: String(row.title ?? ""),
+      body: String(row.body ?? ""),
+      source: (row.source === "topic" ? "topic" : "text") as "text" | "topic",
+      status: (["pending", "ready", "failed"].includes(String(row.status))
+        ? row.status
+        : "pending") as LearningMaterial["status"],
+      note: row.note ? String(row.note) : undefined,
+      createdAt: String(row.created_at ?? ""),
+      skills,
+    };
+  });
+});
+
+type MaterialSkillRow = {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  order_index: number;
+  mastery: number;
+  confidence: number;
+  attempts: number;
+  last_practiced_at: string | null;
+};
+
+/** Questions for one skill inside a learner-owned material. */
+export const loadMaterialChallenges = cache(
+  async (skillId: string): Promise<Challenge[]> => {
+    if (!isSupabaseConfigured() || !skillId) return [];
+    const user = await getCurrentUser();
+    if (!user) return [];
+
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("material_challenges")
+      .select("*")
+      .eq("skill_id", skillId)
+      .order("difficulty", { ascending: true });
+
+    return (data ?? [])
+      .map((row: Record<string, unknown>) => {
+        const options = Array.isArray(row.options)
+          ? (row.options as ChallengeOption[]).filter(
+              (option) => option && typeof option.id === "string" && typeof option.label === "string",
+            )
+          : undefined;
+
+        return {
+          id: String(row.id),
+          skillId,
+          type: String(row.type) as Challenge["type"],
+          difficulty: Math.min(4, Math.max(1, Number(row.difficulty))) as Difficulty,
+          eyebrow: "",
+          prompt: String(row.prompt ?? ""),
+          options: options?.length ? options : undefined,
+          correctOptionId: row.correct_option_id ? String(row.correct_option_id) : undefined,
+          acceptedAnswers: Array.isArray(row.accepted_answers)
+            ? (row.accepted_answers as string[])
+            : undefined,
+          correctOrder: Array.isArray(row.correct_order)
+            ? (row.correct_order as string[])
+            : undefined,
+          explanation: String(row.explanation ?? ""),
+          hint: String(row.hint ?? ""),
+          estimatedMinutes: 3,
+        } satisfies Challenge;
+      })
+      .filter((challenge) => CHALLENGE_TYPES.includes(challenge.type));
+  },
+);
+
+/** One skill inside a learner-owned material, with enough context to run it. */
+export const loadMaterialSkill = cache(
+  async (skillId: string): Promise<MaterialSkillContext | null> => {
+    if (!isSupabaseConfigured() || !skillId) return null;
+    const user = await getCurrentUser();
+    if (!user) return null;
+
+    const supabase = await createClient();
+    const { data } = await supabase
+      .from("material_skills")
+      .select("*, learning_materials!inner(id, title)")
+      .eq("id", skillId)
+      .maybeSingle();
+
+    const row = data as Record<string, unknown> | null;
+    if (!row) return null;
+
+    const material = (row.learning_materials as { id: string; title: string } | undefined) ?? null;
+    if (!material) return null;
+
+    const { data: siblings } = await supabase
+      .from("material_skills")
+      .select("id, title, order_index, mastery")
+      .eq("material_id", material.id)
+      .order("order_index", { ascending: true });
+
+    const list = (siblings ?? []) as Array<{
+      id: string;
+      title: string;
+      order_index: number;
+      mastery: number;
+    }>;
+    const current = list.findIndex((item) => item.id === skillId);
+    const next = list.find(
+      (item, index) => index > current && Number(item.mastery ?? 0) < 90,
+    );
+
+    return {
+      materialId: material.id,
+      materialTitle: material.title,
+      skill: {
+        id: skillId,
+        slug: String(row.slug ?? ""),
+        title: String(row.title ?? ""),
+        summary: String(row.summary ?? ""),
+        orderIndex: Number(row.order_index ?? 0),
+        mastery: Math.round(Number(row.mastery ?? 0)),
+        confidence: Number(row.confidence ?? 0),
+        attempts: Number(row.attempts ?? 0),
+        lastPracticed: String(row.last_practiced_at ?? ""),
+      },
+      nextSkill: next ? { id: next.id, title: next.title } : null,
+    };
+  },
+);
 
 export const loadDashboardData = cache(async (): Promise<DashboardData> => {
   if (!isSupabaseConfigured()) return emptyDashboard;

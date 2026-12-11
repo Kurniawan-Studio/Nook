@@ -12,6 +12,7 @@ import {
   Clock3,
   Compass,
   Crown,
+  FileText,
   Lightbulb,
   Layers3,
   RotateCcw,
@@ -24,6 +25,7 @@ import {
 import { MasteryPill } from "@/components/mastery-pill";
 import { PathIcon } from "@/components/path-icon";
 import { MasteryChart } from "@/components/progress/mastery-chart";
+import { stageForMastery } from "@/lib/learning-engine";
 import { useApp } from "@/providers/app-provider";
 import { cn, formatRelativeDate } from "@/lib/utils";
 
@@ -37,19 +39,31 @@ const achievementIcons = {
 };
 
 export function ProgressClient() {
-  const { dashboard } = useApp();
+  const { dashboard, materials } = useApp();
   const allSkills = dashboard.paths.flatMap((path) => path.skills.map((skill) => ({ ...skill, path })));
-  const averageMastery = allSkills.length
-    ? Math.round(allSkills.reduce((sum, skill) => sum + skill.mastery, 0) / allSkills.length)
+  const materialSkills = materials.flatMap((material) =>
+    material.skills.map((skill) => ({ ...skill, material })),
+  );
+  const tracked = [...materialSkills, ...allSkills];
+  const averageMastery = tracked.length
+    ? Math.round(tracked.reduce((sum, skill) => sum + skill.mastery, 0) / tracked.length)
     : 0;
-  const independentSkills = allSkills.filter((skill) => skill.mastery >= 50).length;
+  const independentSkills = tracked.filter((skill) => skill.mastery >= 50).length;
   const totalMinutes = dashboard.weeklyActivity.reduce((sum, day) => sum + day.minutes, 0);
   const correctionCount = dashboard.recentEvents.filter((event) => event.kind === "correction").length;
   const earnedCount = dashboard.achievements.filter((achievement) => achievement.earned).length;
-  const nextSkill =
+
+  const nextMaterialSkill = materialSkills.find((skill) => skill.mastery < 90);
+  const nextCatalogueSkill =
     dashboard.paths
       .flatMap((path) => path.skills)
       .find((skill) => skill.id === dashboard.paths[0]?.nextSkillId) ?? allSkills[0];
+  const nextHref = nextMaterialSkill
+    ? `/material/${nextMaterialSkill.id}`
+    : nextCatalogueSkill
+      ? `/session/${nextCatalogueSkill.id}`
+      : null;
+  const nextLabel = nextMaterialSkill ? nextMaterialSkill.title : nextCatalogueSkill?.title;
 
   return (
     <div className="container-page py-8 sm:py-10 lg:py-12">
@@ -63,17 +77,17 @@ export function ProgressClient() {
             Progress here comes from demonstrations of understanding. There is no leaderboard to climb and nothing you can lose by resting.
           </p>
         </div>
-        {nextSkill ? (
-          <Link href={`/session/${nextSkill.id}`} className="button-primary self-start">
-            Practice the next concept <ArrowRight size={16} />
+        {nextHref && nextLabel ? (
+          <Link href={nextHref} className="button-primary self-start">
+            Practice {nextLabel} <ArrowRight size={16} />
           </Link>
         ) : null}
       </header>
 
       <section className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          { label: "Average mastery", value: `${averageMastery}%`, detail: "Across active paths", icon: TrendingUp },
-          { label: "Independent or better", value: `${independentSkills}`, detail: `of ${allSkills.length} tracked skills`, icon: Brain },
+          { label: "Average mastery", value: `${averageMastery}%`, detail: "Across your material", icon: TrendingUp },
+          { label: "Independent or better", value: `${independentSkills}`, detail: `of ${tracked.length} tracked ideas`, icon: Brain },
           { label: "Focused time", value: `${totalMinutes}m`, detail: "This week", icon: Clock3 },
           { label: "Useful corrections", value: `${correctionCount}`, detail: "Misconceptions clarified", icon: RotateCcw },
         ].map((metric) => (
@@ -131,16 +145,68 @@ export function ProgressClient() {
               <p className="eyebrow">Skill progression</p>
               <h2 className="mt-1.5 font-display text-2xl font-semibold">Where you’re building depth</h2>
             </div>
-            <Link href="/learn" className="button-ghost">Browse paths <ArrowRight size={14} /></Link>
+            <Link href="/learn" className="button-ghost">Open my material <ArrowRight size={14} /></Link>
           </div>
 
           <div className="mt-7 space-y-7">
+            {materials
+              .filter((material) => material.status === "ready")
+              .map((material) => (
+                <div key={material.id}>
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-8 place-items-center rounded-lg border border-line bg-canvas text-pine">
+                      <FileText size={14} />
+                    </span>
+                    <div className="flex-1">
+                      <p className="text-xs font-bold text-ink">{material.title}</p>
+                      <p className="text-[0.6rem] text-ink-faint">Your own material</p>
+                    </div>
+                    <p className="font-mono text-[0.62rem] font-bold text-ink-faint">
+                      {material.skills.length
+                        ? `${Math.round(
+                            material.skills.reduce((sum, skill) => sum + skill.mastery, 0) /
+                              material.skills.length,
+                          )}% avg.`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="mt-3 space-y-2.5">
+                    {material.skills.map((skill) => (
+                      <Link
+                        key={skill.id}
+                        href={`/material/${skill.id}`}
+                        className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-xl px-3 py-2.5 transition-colors hover:bg-mint-soft"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center justify-between gap-3">
+                            <p className="truncate text-xs font-bold text-ink group-hover:text-pine-dark">
+                              {skill.title}
+                            </p>
+                            <span className="text-[0.6rem] font-bold text-ink-faint">
+                              {skill.mastery}%
+                            </span>
+                          </div>
+                          <div className="progress-track mt-2 h-1">
+                            <div className="progress-fill" style={{ width: `${skill.mastery}%` }} />
+                          </div>
+                        </div>
+                        <MasteryPill
+                          stage={stageForMastery(skill.mastery)}
+                          className="hidden sm:inline-flex"
+                        />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              ))}
+
             {dashboard.paths.map((path) => (
               <div key={path.id}>
                 <div className="flex items-center gap-3">
                   <span className="grid size-8 place-items-center rounded-lg border border-line bg-canvas text-pine"><PathIcon name={path.icon} size={14} /></span>
                   <div className="flex-1">
                     <p className="text-xs font-bold text-ink">{path.shortTitle}</p>
+                    <p className="text-[0.6rem] text-ink-faint">Ready-made topic</p>
                   </div>
                   <p className="font-mono text-[0.62rem] font-bold text-ink-faint">{path.mastery}% avg.</p>
                 </div>

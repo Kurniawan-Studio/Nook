@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { askAssistant } from "@/lib/assistant";
+import { buildMaterialPlan } from "@/lib/material-builder";
 import {
   createAdminClient,
   createClient,
@@ -18,7 +19,7 @@ import {
   normalizeUsername,
   usernameToEmail,
 } from "@/lib/identity";
-import type { LearningGoal, SessionResult, UserPreferences } from "@/lib/types";
+import type { LearningGoal, SessionResult, UserPreferences, AttemptResult } from "@/lib/types";
 
 export type AuthActionState = {
   error?: string;
@@ -217,6 +218,183 @@ export async function askForHelpAction(input: {
   return { success: true, text: reply.text, source: reply.source };
 }
 
+/** URL-safe, readable identifier for a generated skill. */
+function slugify(value: string) {
+  return value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 48) || "skill";
+}
+
+const attemptSchema = z.object({
+  challengeId: z.string().min(1),
+  skillId: z.string().min(1),
+  difficulty: z.number().int().min(1).max(4),
+  correct: z.boolean(),
+  response: z.union([z.string(), z.array(z.string())]),
+  timeSpentSeconds: z.number().int().min(0).max(7200),
+  hintsUsed: z.number().int().min(0).max(10),
+});
+
+const materialSchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  body: z.string().trim().min(40).max(20000),
+});
+
+/**
+ * The learner brings their own material. It is stored first, then turned into
+ * skills and questions. Nothing is shared, and nothing is replaced by a
+ * template.
+ */
+export async function createMaterialAction(input: { title: string; body: string }) {
+  const parsed = materialSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: "Add a title and a little more of your material." };
+  }
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to add your own material." };
+
+  const supabase = await createClient();
+  const { data: material, error } = await supabase
+    .from("learning_materials")
+    .insert({
+      user_id: user.id,
+      title: parsed.data.title,
+      body: parsed.data.body,
+      source: "text",
+      status: "pending",
+    })
+    .select("id")
+    .single();
+
+  if (error || !material) {
+    return { success: false, error: "We couldn't save your material. Try again." };
+  }
+
+  const plan = await buildMaterialPlan({
+    title: parsed.data.title,
+    body: parsed.data.body,
+  });
+
+  if (!plan) {
+    await supabase
+      .from("learning_materials")
+      .update({ status: "failed", note: "Questions could not be built yet." })
+      .eq("id", material.id);
+    return {
+      success: false,
+      materialId: material.id,
+      error: "Your material is saved, but questions could not be built yet. Try again shortly.",
+    };
+  }
+
+  const skillRows = plan.skills.map((skill, index) => ({
+    material_id: material.id,
+    user_id: user.id,
+    slug: `s${index + 1}-${slugify(skill.title)}`,
+    title: skill.title,
+    summary: skill.summary,
+    order_index: index,
+  }));
+
+  const { data: insertedSkills, error: skillError } = await supabase
+    .from("material_skills")
+    .insert(skillRows)
+    .select("id, slug, order_index");
+
+  if (skillError || !insertedSkills?.length) {
+    await supabase
+      .from("learning_materials")
+      .update({ status: "failed", note: "Questions could not be saved yet." })
+      .eq("id", material.id);
+    return { success: false, materialId: material.id, error: "We couldn't prepare your questions." };
+  }
+
+  const challengeRows = plan.skills.flatMap((skill, skillIndex) => {
+    const skillRow = insertedSkills.find((row) => row.order_index === skillIndex);
+    if (!skillRow) return [];
+    return skill.challenges.map((challenge, challengeIndex) => ({
+      material_id: material.id,
+      skill_id: skillRow.id,
+      user_id: user.id,
+      challenge_key: `c${skillIndex + 1}-${challengeIndex + 1}`,
+      type: challenge.type,
+      difficulty: challenge.difficulty,
+      prompt: challenge.prompt,
+      options: challenge.options ?? null,
+      correct_option_id: challenge.correctOptionId ?? null,
+      accepted_answers: challenge.acceptedAnswers ?? null,
+      correct_order: challenge.correctOrder ?? null,
+      explanation: challenge.explanation,
+      hint: challenge.hint,
+      order_index: challengeIndex,
+    }));
+  });
+
+  if (challengeRows.length) {
+    const { error: challengeError } = await supabase
+      .from("material_challenges")
+      .insert(challengeRows);
+    if (challengeError) {
+      await supabase
+        .from("learning_materials")
+        .update({ status: "failed", note: "Questions could not be saved yet." })
+        .eq("id", material.id);
+      return { success: false, materialId: material.id, error: "We couldn't save your questions." };
+    }
+  }
+
+  await supabase.from("learning_materials").update({ status: "ready" }).eq("id", material.id);
+
+  revalidatePath("/dashboard");
+  revalidatePath("/learn");
+  return { success: true, materialId: material.id };
+}
+
+const materialSessionSchema = z.object({
+  sessionId: z.string().uuid(),
+  materialId: z.string().uuid(),
+  skillId: z.string().uuid(),
+  durationMinutes: z.number().int().min(1).max(180),
+  attempts: z.array(attemptSchema).min(1).max(30),
+});
+
+/** Saves a finished session on a learner-owned material. */
+export async function completeMaterialSessionAction(input: {
+  sessionId: string;
+  materialId: string;
+  skillId: string;
+  durationMinutes: number;
+  attempts: AttemptResult[];
+}) {
+  const parsed = materialSessionSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: "The session result could not be saved." };
+  }
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to save your progress." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("complete_material_session", {
+    p_session_id: parsed.data.sessionId,
+    p_material_id: parsed.data.materialId,
+    p_skill_id: parsed.data.skillId,
+    p_duration_minutes: parsed.data.durationMinutes,
+    p_attempts: parsed.data.attempts,
+  });
+  if (error) return { success: false, error: error.message };
+
+  revalidatePath("/dashboard");
+  revalidatePath("/learn");
+  revalidatePath("/progress");
+  return { success: true, data };
+}
+
 export async function signOutAction() {
   if (isSupabaseConfigured()) {
     const supabase = await createClient();
@@ -311,16 +489,6 @@ export async function saveGoalAction(goal: LearningGoal) {
   revalidatePath("/plan");
   return { success: true, mode: "supabase" as const };
 }
-
-const attemptSchema = z.object({
-  challengeId: z.string().min(1),
-  skillId: z.string().min(1),
-  difficulty: z.number().int().min(1).max(4),
-  correct: z.boolean(),
-  response: z.union([z.string(), z.array(z.string())]),
-  timeSpentSeconds: z.number().int().min(0).max(7200),
-  hintsUsed: z.number().int().min(0).max(10),
-});
 
 const sessionResultSchema = z.object({
   sessionId: z.string().uuid(),

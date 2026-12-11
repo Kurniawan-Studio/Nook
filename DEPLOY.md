@@ -30,6 +30,14 @@ tables (`learning_paths`, `skills`, `challenges`, `achievements`), the per-user
 state tables, Row Level Security policies, the RPCs the app calls
 (`nook_dashboard_stats`, `complete_learning_session`,
 `record_challenge_attempt`) and the seed catalog.
+
+The learner-owned material tables (`learning_materials`, `material_skills`,
+`material_challenges`, `material_attempts`, `material_sessions`) and the
+`complete_material_session` RPC live in `supabase/migrations/001_materials.sql`.
+They are already included at the end of `supabase/schema.sql`, so pasting the
+full schema is enough. If you applied `supabase/schema.sql` earlier, run
+`supabase/migrations/001_materials.sql` on its own to add the material tables
+without touching anything else.
 4. Open **Authentication → Providers → Email** and ensure it is enabled. Learners never see an email: the app maps a username + 6-digit PIN to an internal address, and the server key confirms accounts on the spot.
 5. Open **Authentication → URL Configuration**:
    - Site URL: `https://YOUR-VERCEL-APP.vercel.app`
@@ -55,6 +63,10 @@ NEXT_PUBLIC_APP_URL=https://YOUR-VERCEL-APP.vercel.app
 NEXT_PUBLIC_APP_NAME=NOOK
 GOOGLE_API_KEY=...            # optional: in-session assistant
 ```
+
+`GOOGLE_API_KEY` is only read on the server. It powers the in-session assistant
+and the material builder (turning a learner's own notes into skills and
+questions). It never reaches the browser.
 
 6. Deploy.
 7. After the first deployment, add the final production domain to Supabase URL Configuration and redeploy if necessary.

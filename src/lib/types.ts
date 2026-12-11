@@ -140,6 +140,37 @@ export type UserPreferences = {
   weeklyDays: number[];
 };
 
+export type MaterialSkill = {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  orderIndex: number;
+  mastery: number;
+  confidence: number;
+  attempts: number;
+  lastPracticed: string;
+};
+
+export type LearningMaterial = {
+  id: string;
+  title: string;
+  body: string;
+  source: "text" | "topic";
+  status: "pending" | "ready" | "failed";
+  note?: string;
+  createdAt: string;
+  skills: MaterialSkill[];
+};
+
+/** One skill inside a learner-owned material, ready to be practised. */
+export type MaterialSkillContext = {
+  materialId: string;
+  materialTitle: string;
+  skill: MaterialSkill;
+  nextSkill: { id: string; title: string } | null;
+};
+
 export type DashboardData = {
   paths: LearningPath[];
   goals: LearningGoal[];

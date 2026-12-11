@@ -15,6 +15,7 @@ import { updateMastery } from "@/lib/learning-engine";
 import type {
   DashboardData,
   LearningGoal,
+  LearningMaterial,
   SessionResult,
   UserPreferences,
 } from "@/lib/types";
@@ -23,62 +24,85 @@ const STORAGE_KEY = "nook.learning-state.v1";
 
 type AppContextValue = {
   dashboard: DashboardData;
+  materials: LearningMaterial[];
   preferences: UserPreferences;
-  hydrated: boolean;
   setPreferences: (preferences: UserPreferences) => void;
   setGoal: (goal: LearningGoal) => void;
   completeSession: (result: SessionResult) => void;
+  refresh: () => Promise<void>;
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
+
+type ProgressPayload = {
+  mode?: string;
+  dashboard?: DashboardData;
+  preferences?: UserPreferences;
+  materials?: LearningMaterial[];
+};
+
+/** Reads the learner's own state from the server. */
+async function fetchProgress(): Promise<ProgressPayload | null> {
+  try {
+    const response = await fetch("/api/progress");
+    if (!response.ok) return null;
+    return (await response.json()) as ProgressPayload;
+  } catch {
+    return null;
+  }
+}
 
 export function AppProvider({
   children,
   initialDashboard,
   initialPreferences,
+  initialMaterials,
 }: {
   children: ReactNode;
   initialDashboard?: DashboardData;
   initialPreferences?: UserPreferences;
+  initialMaterials?: LearningMaterial[];
 }) {
   const [dashboard, setDashboard] = useState<DashboardData>(initialDashboard ?? emptyDashboard);
+  const [materials, setMaterials] = useState<LearningMaterial[]>(initialMaterials ?? []);
   const [preferences, setPreferencesState] = useState<UserPreferences>(
     initialPreferences ?? defaultPreferences,
   );
-  const [hydrated, setHydrated] = useState(false);
 
   // The learner's own state arrives from the server. The browser only keeps a
   // small copy so the app still opens if the network hiccups.
+  const applyPayload = useCallback((payload: ProgressPayload | null) => {
+    if (!payload || payload.mode !== "live") return;
+    if (payload.dashboard) setDashboard(payload.dashboard);
+    if (payload.materials) setMaterials(payload.materials);
+    if (payload.preferences) {
+      setPreferencesState({
+        ...defaultPreferences,
+        ...payload.preferences,
+        weeklyDays: payload.preferences.weeklyDays ?? defaultPreferences.weeklyDays,
+      });
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const payload = await fetchProgress();
+    applyPayload(payload);
+  }, [applyPayload]);
+
   useEffect(() => {
     let cancelled = false;
-
-    fetch("/api/progress")
-      .then((response) => (response.ok ? response.json() : null))
-      .then(
-        (payload: { mode?: string; dashboard?: DashboardData; preferences?: UserPreferences } | null) => {
-          if (cancelled || payload?.mode !== "live") return;
-          if (payload.dashboard) setDashboard(payload.dashboard);
-          if (payload.preferences) {
-            setPreferencesState({
-              ...defaultPreferences,
-              ...payload.preferences,
-              weeklyDays: payload.preferences.weeklyDays ?? defaultPreferences.weeklyDays,
-            });
-          }
-        },
-      )
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setHydrated(true);
-      });
-
+    // The server already sent the first state; this only catches up on
+    // anything that changed while the tab was open.
+    fetchProgress().then((payload) => {
+      if (cancelled) return;
+      applyPayload(payload);
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyPayload]);
 
   useEffect(() => {
-    if (!hydrated) return;
     try {
       window.localStorage.setItem(
         STORAGE_KEY,
@@ -87,7 +111,7 @@ export function AppProvider({
     } catch {
       // A full or blocked storage must never interrupt learning.
     }
-  }, [dashboard, hydrated, preferences]);
+  }, [dashboard, preferences]);
 
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = preferences.reducedMotion
@@ -186,17 +210,19 @@ export function AppProvider({
   const value = useMemo(
     () => ({
       dashboard,
+      materials,
       preferences,
-      hydrated,
       setPreferences,
       setGoal,
       completeSession,
+      refresh,
     }),
     [
       completeSession,
       dashboard,
-      hydrated,
+      materials,
       preferences,
+      refresh,
       setGoal,
       setPreferences,
     ],
