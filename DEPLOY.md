@@ -38,6 +38,14 @@ They are already included at the end of `supabase/schema.sql`, so pasting the
 full schema is enough. If you applied `supabase/schema.sql` earlier, run
 `supabase/migrations/001_materials.sql` on its own to add the material tables
 without touching anything else.
+
+If the SQL editor refuses the whole file, paste it in four smaller pieces —
+each one is safe to run on its own and safe to run twice:
+
+1. `supabase/migrations/001a_materials_tables.sql` — tables and indexes
+2. `supabase/migrations/001b_materials_access.sql` — per-learner access rules
+3. `supabase/migrations/001c_material_session.sql` — session commit
+4. `supabase/migrations/001d_dashboard_stats.sql` — dashboard totals
 4. Open **Authentication → Providers → Email** and ensure it is enabled. Learners never see an email: the app maps a username + 6-digit PIN to an internal address, and the server key confirms accounts on the spot.
 5. Open **Authentication → URL Configuration**:
    - Site URL: `https://YOUR-VERCEL-APP.vercel.app`
