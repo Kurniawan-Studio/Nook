@@ -201,13 +201,13 @@ create table if not exists public.activity_events (
   created_at timestamptz not null default now()
 );
 
--- The "continue from here" pointer on a path may reference a skill, so the
--- foreign key is added after both tables exist.
+-- learning_paths.next_skill_slug intentionally has NO foreign key to skills.
+-- Two relationships between the same pair of tables make PostgREST refuse the
+-- "skills(*)" embed (PGRST201: more than one relationship was found), which
+-- would break the dashboard query. The pointer is always written by the RPC
+-- from skills.next_skill_slug, which is protected by a foreign key.
 alter table public.learning_paths
   drop constraint if exists learning_paths_next_skill_slug_fkey;
-alter table public.learning_paths
-  add constraint learning_paths_next_skill_slug_fkey
-  foreign key (next_skill_slug) references public.skills (slug) on delete set null;
 
 
 -- 2. Indexes ----------------------------------------------------------------

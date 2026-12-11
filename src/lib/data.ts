@@ -155,7 +155,9 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
 
   const supabase = await createClient();
   const [pathsResult, goalsResult, eventsResult, catalogResult, statsResult] = await Promise.all([
-    supabase.from("learning_paths").select("*, skills(*)"),
+    // The FK is named explicitly so the embed keeps working even if another
+    // relationship between paths and skills is added later.
+    supabase.from("learning_paths").select("*, skills!skills_path_slug_fkey(*)"),
     supabase.from("learning_goals").select("*"),
     supabase
       .from("activity_events")
