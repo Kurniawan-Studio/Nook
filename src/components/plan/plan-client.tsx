@@ -31,6 +31,9 @@ const difficulties = [
 
 export function PlanClient() {
   const { dashboard, preferences, setPreferences, setGoal } = useApp();
+  const nextPath = dashboard.paths[0];
+  const nextSkill =
+    nextPath.skills.find((skill) => skill.id === nextPath.nextSkillId) ?? nextPath.skills[0];
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -305,13 +308,15 @@ export function PlanClient() {
           <div className="mt-6 rounded-2xl border border-line bg-[linear-gradient(135deg,#edf5ef,#ffffff)] p-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[0.62rem] font-bold uppercase tracking-[0.1em] text-pine">Statistics · Sampling & Bias</p>
+                <p className="text-[0.62rem] font-bold uppercase tracking-[0.1em] text-pine">
+                  {nextPath.shortTitle} · {nextSkill.shortTitle}
+                </p>
                 <p className="mt-2 font-display text-2xl font-semibold">{preferences.sessionLength} focused minutes</p>
                 <p className="mt-1.5 text-xs leading-5 text-ink-soft">{preferences.difficultyMode === "adaptive" ? "Challenge level adapts to your evidence" : preferences.difficultyMode}</p>
               </div>
               <span className="grid size-11 place-items-center rounded-2xl bg-pine text-white"><Waves size={19} /></span>
             </div>
-            <Link href="/session/skill-sampling" className="button-primary mt-6 w-full">
+            <Link href={`/session/${nextSkill.id}`} className="button-primary mt-6 w-full">
               Start this session <ArrowRight size={16} />
             </Link>
           </div>

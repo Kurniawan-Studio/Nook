@@ -22,7 +22,7 @@ import {
   Waves,
 } from "lucide-react";
 import { savePreferencesAction } from "@/lib/actions";
-import { ChangePasswordForm } from "@/components/settings/change-password-form";
+import { ChangePinForm } from "@/components/settings/change-pin-form";
 import { useApp } from "@/providers/app-provider";
 import { cn, initials } from "@/lib/utils";
 
@@ -204,7 +204,7 @@ export function SettingsClient() {
                 </div>
               </div>
             </div>
-            <ChangePasswordForm />
+            <ChangePinForm />
           </article>
         </div>
 

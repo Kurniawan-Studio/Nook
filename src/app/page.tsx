@@ -50,8 +50,8 @@ export default function LandingPage() {
             <a href="#principles" className="transition-colors hover:text-pine">Principles</a>
             <Link href="/login" className="transition-colors hover:text-pine">Sign in</Link>
           </div>
-          <Link href="/dashboard" className="button-primary !min-h-10 !rounded-xl !px-4">
-            Explore NOOK <ArrowRight size={15} />
+          <Link href="/login?mode=signup" className="button-primary !min-h-10 !rounded-xl !px-4">
+            Create account <ArrowRight size={15} />
           </Link>
         </div>
       </nav>
@@ -75,11 +75,11 @@ export default function LandingPage() {
               NOOK turns disciplined learning into focused, rewarding sessions—built around your pace, your goals, and the understanding you can actually demonstrate.
             </p>
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <Link href="/dashboard" className="button-primary !min-h-[3.25rem] !rounded-xl !px-6">
-                Start a calm session <ArrowRight size={17} />
+              <Link href="/login?mode=signup" className="button-primary !min-h-[3.25rem] !rounded-xl !px-6">
+                Start learning <ArrowRight size={17} />
               </Link>
-              <Link href="/login" className="button-secondary !min-h-[3.25rem] !rounded-xl !px-5">
-                <Play size={16} fill="currentColor" /> See how it works
+              <Link href="/api/demo" className="button-secondary !min-h-[3.25rem] !rounded-xl !px-5">
+                <Play size={16} fill="currentColor" /> Try the demo
               </Link>
             </div>
             <div className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-ink-faint">
@@ -257,9 +257,14 @@ export default function LandingPage() {
             <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-mint text-pine"><Leaf size={22} /></span>
             <h2 className="mt-6 text-balance font-display text-4xl font-medium sm:text-5xl">Start with one focused session.</h2>
             <p className="mx-auto mt-4 max-w-xl text-pretty leading-7 text-ink-soft">You can explore the full experience in demo mode. No account or pressure required.</p>
-            <Link href="/dashboard" className="button-primary mt-8 !min-h-[3.25rem] !rounded-xl !px-6">
-              Enter your learning space <MoveUpRight size={17} />
-            </Link>
+            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Link href="/login?mode=signup" className="button-primary !min-h-[3.25rem] !rounded-xl !px-6">
+                Enter your learning space <MoveUpRight size={17} />
+              </Link>
+              <Link href="/api/demo" className="button-secondary !min-h-[3.25rem] !rounded-xl !px-6">
+                Try the demo first
+              </Link>
+            </div>
             <div className="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-semibold text-ink-faint">
               <span className="inline-flex items-center gap-1.5"><Clock3 size={13} /> 10–30 minute sessions</span>
               <span className="inline-flex items-center gap-1.5"><LockKeyhole size={13} /> Your progress, your pace</span>
@@ -274,7 +279,7 @@ export default function LandingPage() {
           <p className="text-xs text-ink-faint">Disciplined learning. Enjoyably done.</p>
           <div className="flex gap-5 text-xs font-semibold text-ink-soft">
             <Link href="/login" className="hover:text-pine">Sign in</Link>
-            <Link href="/dashboard" className="hover:text-pine">Demo</Link>
+            <Link href="/api/demo" className="hover:text-pine">Demo</Link>
           </div>
         </div>
       </footer>

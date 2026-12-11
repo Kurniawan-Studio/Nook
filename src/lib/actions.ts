@@ -5,7 +5,19 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import {
+  createAdminClient,
+  createClient,
+  createEphemeralClient,
+  isSupabaseConfigured,
+} from "@/lib/supabase/server";
+import {
+  identityMessages,
+  isValidPin,
+  isValidUsername,
+  normalizeUsername,
+  usernameToEmail,
+} from "@/lib/identity";
 import type { LearningGoal, SessionResult, UserPreferences } from "@/lib/types";
 
 export type AuthActionState = {
@@ -14,34 +26,39 @@ export type AuthActionState = {
   success?: boolean;
 };
 
-const loginSchema = z.object({
-  email: z.string().trim().email("Enter a valid email address."),
-  password: z.string().min(8, "Password must contain at least 8 characters."),
-});
+type Identity = { username: string; pin: string };
 
-const signupSchema = loginSchema.extend({
-  name: z.string().trim().min(2, "Tell us your name."),
-});
+/**
+ * Learners identify themselves with a name and a 6-digit PIN. No inbox, no
+ * password rules, no "forgot password" email. The name is mapped to an
+ * internal address so Supabase can keep managing sessions and RLS.
+ */
+function readIdentity(formData: FormData): Identity | { error: string } {
+  const username = normalizeUsername(String(formData.get("username") ?? ""));
+  const pin = String(formData.get("pin") ?? "").trim();
+
+  if (!isValidUsername(username)) return { error: identityMessages.username };
+  if (!isValidPin(pin)) return { error: identityMessages.pin };
+  return { username, pin };
+}
 
 export async function signInAction(
   _previous: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
   if (!isSupabaseConfigured()) {
-    return { error: "Supabase is not configured yet. Use the guided demo instead." };
+    return { error: "Accounts are not available yet. Use the guided demo instead." };
   }
 
-  const parsed = loginSchema.safeParse({
-    email: formData.get("email"),
-    password: formData.get("password"),
-  });
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Check your sign-in details." };
-  }
+  const identity = readIdentity(formData);
+  if ("error" in identity) return { error: identity.error };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { error: error.message };
+  const { error } = await supabase.auth.signInWithPassword({
+    email: usernameToEmail(identity.username),
+    password: identity.pin,
+  });
+  if (error) return { error: identityMessages.mismatch };
 
   revalidatePath("/", "layout");
   redirect("/dashboard");
@@ -52,75 +69,118 @@ export async function signUpAction(
   formData: FormData,
 ): Promise<AuthActionState> {
   if (!isSupabaseConfigured()) {
-    return { error: "Supabase is not configured yet. Use the guided demo instead." };
+    return { error: "Accounts are not available yet. Use the guided demo instead." };
   }
 
-  const parsed = signupSchema.safeParse({
-    name: formData.get("name"),
-    email: formData.get("email"),
-    password: formData.get("password"),
-  });
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Check your account details." };
+  const identity = readIdentity(formData);
+  if ("error" in identity) return { error: identity.error };
+
+  const email = usernameToEmail(identity.username);
+  let userId: string | null = null;
+
+  try {
+    // The account is confirmed on the spot, so a learner never has to check an
+    // inbox to start learning.
+    const admin = createAdminClient();
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password: identity.pin,
+      email_confirm: true,
+      user_metadata: { username: identity.username },
+    });
+    if (error) {
+      if (/already|registered|exists|duplicate/i.test(error.message)) {
+        return { error: identityMessages.taken };
+      }
+      return { error: "We couldn't create your account just now. Try again in a moment." };
+    }
+    userId = data.user.id;
+  } catch {
+    // Without the server key we fall back to the public signup endpoint.
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password: identity.pin,
+      options: { data: { username: identity.username } },
+    });
+    if (error) {
+      if (/already|registered|exists|duplicate/i.test(error.message)) {
+        return { error: identityMessages.taken };
+      }
+      return { error: "We couldn't create your account just now. Try again in a moment." };
+    }
+    if (!data.session) {
+      return { error: "Your account needs a quick confirmation. Ask the administrator to switch it on." };
+    }
+    userId = data.user?.id ?? null;
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signUp({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    options: {
-      data: { full_name: parsed.data.name },
-      emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/auth/callback`,
-    },
+  const { error: signInError } = await supabase.auth.signInWithPassword({
+    email,
+    password: identity.pin,
   });
-  if (error) return { error: error.message };
+  if (signInError) return { error: "Your account is ready. Please sign in." };
 
-  return {
-    success: true,
-    message: "Account created. Check your inbox to confirm your email, then sign in.",
-  };
+  if (userId) {
+    await supabase.from("user_preferences").upsert(
+      {
+        user_id: userId,
+        display_name: identity.username,
+        session_length_minutes: 15,
+        difficulty_mode: "adaptive",
+        pace: "steady",
+        break_every_minutes: 20,
+        reduced_motion: false,
+        sound_effects: false,
+        reminders_enabled: false,
+        reminder_time: "19:00",
+        learning_goal: "Understand what I practise, calmly",
+        weekly_days: [1, 2, 4, 6],
+      },
+      { onConflict: "user_id" },
+    );
+  }
+
+  revalidatePath("/", "layout");
+  redirect("/dashboard");
 }
 
-export async function resetPasswordAction(
+export async function updatePinAction(
   _previous: AuthActionState,
   formData: FormData,
 ): Promise<AuthActionState> {
-  if (!isSupabaseConfigured()) {
-    return { error: "Supabase is not configured yet." };
+  if (!isSupabaseConfigured()) return { error: "Accounts are not available yet." };
+
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to change your PIN." };
+
+  const currentPin = String(formData.get("currentPin") ?? "").trim();
+  const newPin = String(formData.get("newPin") ?? "").trim();
+  if (!isValidPin(currentPin) || !isValidPin(newPin)) {
+    return { error: identityMessages.pin };
+  }
+  if (currentPin === newPin) {
+    return { error: "Choose a PIN that is different from your current one." };
   }
 
-  const email = String(formData.get("email") ?? "").trim();
-  if (!z.string().email().safeParse(email).success) {
-    return { error: "Enter a valid email address." };
+  try {
+    const checker = createEphemeralClient();
+    const { error: verifyError } = await checker.auth.signInWithPassword({
+      email: user.email ?? "",
+      password: currentPin,
+    });
+    if (verifyError) return { error: "Your current PIN doesn't match." };
+
+    const admin = createAdminClient();
+    const { error } = await admin.auth.admin.updateUserById(user.id, { password: newPin });
+    if (error) return { error: "We couldn't update your PIN right now." };
+  } catch {
+    return { error: "Changing your PIN needs the server key configured." };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/auth/callback?next=/settings`,
-  });
-  if (error) return { error: error.message };
-
-  return { success: true, message: "Check your inbox for a safe password-reset link." };
-}
-
-export async function updatePasswordAction(
-  _previous: AuthActionState,
-  formData: FormData,
-): Promise<AuthActionState> {
-  if (!isSupabaseConfigured()) return { error: "Supabase is not configured yet." };
-  const password = String(formData.get("password") ?? "");
-  const parsed = z
-    .string()
-    .min(8, "Use at least 8 characters.")
-    .regex(/[A-Za-z]/, "Include at least one letter.")
-    .safeParse(password);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Choose a stronger password." };
-
-  const supabase = await createClient();
-  const { error } = await supabase.auth.updateUser({ password: parsed.data });
-  if (error) return { error: error.message };
-
-  return { success: true, message: "Your password has been updated safely." };
+  revalidatePath("/settings");
+  return { success: true, message: "Your new PIN is ready. Use it next time you sign in." };
 }
 
 export async function signOutAction() {

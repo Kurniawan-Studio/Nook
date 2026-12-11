@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -25,6 +26,25 @@ import { ProgressRing } from "@/components/progress-ring";
 import { useApp } from "@/providers/app-provider";
 import { cn, formatRelativeDate } from "@/lib/utils";
 
+// The clock is read on the client only, so the server and the browser never
+// disagree about the day. The server renders a neutral fallback.
+const subscribeToNothing = () => () => {};
+
+function readDateLabel() {
+  return new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+}
+
+function readGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
 export function DashboardClient() {
   const { dashboard, preferences } = useApp();
   const primaryPath = dashboard.paths[0];
@@ -33,7 +53,8 @@ export function DashboardClient() {
   const masteryDelta = dashboard.weeklyActivity.reduce((sum, day) => sum + day.masteryDelta, 0);
   const activeDays = dashboard.weeklyActivity.filter((day) => day.minutes > 0).length;
   const maxMinutes = Math.max(...dashboard.weeklyActivity.map((day) => day.minutes), 1);
-  const greeting = "Welcome back";
+  const dateLabel = useSyncExternalStore(subscribeToNothing, readDateLabel, () => "Today");
+  const greeting = useSyncExternalStore(subscribeToNothing, readGreeting, () => "Welcome back");
 
   return (
     <div className="container-page py-8 sm:py-10 lg:py-12">
@@ -41,7 +62,7 @@ export function DashboardClient() {
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-ink-faint">
             <CalendarDays size={14} />
-            <span>Thursday, December 10</span>
+            <span>{dateLabel}</span>
           </div>
           <h1 className="mt-2 font-display text-4xl font-medium sm:text-5xl">
             {greeting}, {preferences.displayName.split(" ")[0]}.

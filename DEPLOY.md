@@ -30,7 +30,7 @@ tables (`learning_paths`, `skills`, `challenges`, `achievements`), the per-user
 state tables, Row Level Security policies, the RPCs the app calls
 (`nook_dashboard_stats`, `complete_learning_session`,
 `record_challenge_attempt`) and the seed catalog.
-4. Open **Authentication → Providers → Email** and ensure it is enabled.
+4. Open **Authentication → Providers → Email** and ensure it is enabled. Learners never see an email: the app maps a username + 6-digit PIN to an internal address, and the server key confirms accounts on the spot.
 5. Open **Authentication → URL Configuration**:
    - Site URL: `https://YOUR-VERCEL-APP.vercel.app`
    - Redirect URL: `https://YOUR-VERCEL-APP.vercel.app/auth/callback`

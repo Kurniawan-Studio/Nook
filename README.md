@@ -22,8 +22,7 @@ NOOK is a calm, adaptive learning platform where disciplined study feels genuine
 | Route | Purpose |
 | --- | --- |
 | `/` | Product introduction and calm-value proposition |
-| `/login` | Supabase email/password auth + guided demo entry |
-| `/forgot-password` | Password-reset email request |
+| `/login` | Username + 6-digit PIN auth (no email) + guided demo entry |
 | `/dashboard` | One focused next step, rhythm, goals, and insights |
 | `/learn` | Learning paths, skill map, search, and filters |
 | `/session/[skillId]` | Distraction-free adaptive learning session |
@@ -32,7 +31,7 @@ NOOK is a calm, adaptive learning platform where disciplined study feels genuine
 | `/settings` | Profile, motion, reminders, privacy, export, demo reset |
 | `/api/progress` | Auth-aware progress snapshot (demo fallback without Supabase) |
 | `/api/health` | Deployment health check |
-| `/auth/callback` | Supabase OAuth/email confirmation exchange |
+| `/auth/callback` | Supabase session exchange endpoint |
 
 For step-by-step GitHub, Supabase, and Vercel instructions, see [`DEPLOY.md`](DEPLOY.md).
 

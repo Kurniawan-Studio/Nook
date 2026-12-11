@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { ArrowRight, Check, Eye, EyeOff, Info, KeyRound, Loader2, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, Info, Loader2, Sparkles, UserRound } from "lucide-react";
 import { signInAction, signUpAction, type AuthActionState } from "@/lib/actions";
+import { PIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@/lib/identity";
 import { cn } from "@/lib/utils";
 
-export function AuthForm() {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [showPassword, setShowPassword] = useState(false);
+export function AuthForm({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
+  const [mode, setMode] = useState<"signin" | "signup">(initialMode);
+  const [showPin, setShowPin] = useState(false);
   const initialState: AuthActionState = {};
   const [signInState, signIn, signInPending] = useActionState(signInAction, initialState);
   const [signUpState, signUp, signUpPending] = useActionState(signUpAction, initialState);
@@ -42,44 +43,58 @@ export function AuthForm() {
           {mode === "signin" ? "Continue your progress." : "Create your learning space."}
         </h1>
         <p className="mt-2 text-xs leading-5 text-ink-faint">
-          Your progress is protected and only visible to you.
+          No email, no inbox. Just a name and a {PIN_LENGTH}-digit PIN you choose yourself.
         </p>
       </div>
 
       <form action={mode === "signin" ? signIn : signUp} className="mt-7 space-y-4">
-        {mode === "signup" && (
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-bold text-ink">Name</span>
-            <input name="name" type="text" autoComplete="name" className="input-control" placeholder="Your name" required />
-          </label>
-        )}
         <label className="block">
-          <span className="mb-1.5 block text-xs font-bold text-ink">Email</span>
-          <input name="email" type="email" autoComplete="email" className="input-control" placeholder="you@example.com" required />
-        </label>
-        <label className="block">
-          <span className="mb-1.5 flex justify-between text-xs font-bold text-ink">
-            Password
-            <Link href="/forgot-password" className="font-semibold text-pine hover:underline">Forgot it?</Link>
-          </span>
+          <span className="mb-1.5 block text-xs font-bold text-ink">Your name</span>
           <span className="relative block">
             <input
-              name="password"
-              type={showPassword ? "text" : "password"}
+              name="username"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={USERNAME_MAX_LENGTH}
+              pattern="[a-zA-Z0-9][a-zA-Z0-9._-]*"
+              className="input-control !pl-10"
+              placeholder="e.g. budi"
+              required
+            />
+            <UserRound size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
+          </span>
+          <span className="mt-1.5 block text-[0.62rem] text-ink-faint">
+            {USERNAME_MIN_LENGTH}–{USERNAME_MAX_LENGTH} characters: letters, numbers, dots or dashes.
+          </span>
+        </label>
+
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-bold text-ink">Your PIN</span>
+          <span className="relative block">
+            <input
+              name="pin"
+              type={showPin ? "text" : "password"}
+              inputMode="numeric"
               autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              className="input-control !pr-11"
-              placeholder="At least 8 characters"
-              minLength={8}
+              pattern="[0-9]*"
+              maxLength={PIN_LENGTH}
+              className="input-control !pr-11 tracking-[0.35em]"
+              placeholder="••••••"
               required
             />
             <button
               type="button"
-              onClick={() => setShowPassword((value) => !value)}
+              onClick={() => setShowPin((value) => !value)}
               className="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-ink-faint hover:text-pine"
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPin ? "Hide PIN" : "Show PIN"}
             >
-              {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+              {showPin ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
+          </span>
+          <span className="mt-1.5 block text-[0.62rem] text-ink-faint">
+            Exactly {PIN_LENGTH} digits. You can change it later in Settings.
           </span>
         </label>
 
@@ -109,14 +124,9 @@ export function AuthForm() {
         <Sparkles size={15} /> Explore the guided demo
       </Link>
 
-      <div className="mt-6 rounded-xl border border-dashed border-line-strong bg-canvas/45 p-3.5">
-        <div className="flex gap-2.5">
-          <KeyRound size={14} className="mt-0.5 shrink-0 text-pine" />
-          <p className="text-[0.62rem] leading-5 text-ink-faint">
-            Demo mode uses this browser only. Add <span className="font-mono font-bold text-ink-soft">NEXT_PUBLIC_SUPABASE_URL</span> and <span className="font-mono font-bold text-ink-soft">NEXT_PUBLIC_SUPABASE_ANON_KEY</span> to enable secure accounts and sync.
-          </p>
-        </div>
-      </div>
+      <p className="mt-4 text-center text-[0.62rem] leading-5 text-ink-faint">
+        Demo mode stays in this browser only. Create an account to keep your progress in sync.
+      </p>
     </div>
   );
 }

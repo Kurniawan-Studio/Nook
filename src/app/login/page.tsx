@@ -17,7 +17,13 @@ export const metadata: Metadata = {
   title: "Sign in",
 };
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string }>;
+}) {
+  const params = await searchParams;
+
   return (
     <main className="min-h-screen bg-canvas lg:grid lg:grid-cols-[1.05fr_0.95fr]">
       <section className="relative hidden overflow-hidden bg-pine-deep p-10 text-white lg:flex lg:flex-col lg:justify-between">
@@ -64,7 +70,7 @@ export default function LoginPage() {
           <Link href="/" className="button-ghost">Home <ArrowRight size={14} /></Link>
         </div>
         <div className="flex flex-1 items-center justify-center py-10">
-          <AuthForm />
+          <AuthForm initialMode={params.mode === "signup" ? "signup" : "signin"} />
         </div>
         <div className="mx-auto flex max-w-md flex-wrap justify-center gap-x-5 gap-y-2 text-[0.62rem] font-semibold text-ink-faint">
           <span className="inline-flex items-center gap-1.5"><Check size={11} className="text-pine" /> No credit card</span>
