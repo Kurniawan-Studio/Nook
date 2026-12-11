@@ -21,17 +21,20 @@ NOOK is a calm, adaptive learning platform where disciplined study feels genuine
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Product introduction and calm-value proposition |
-| `/login` | Username + 6-digit PIN auth (no email) + guided demo entry |
+| `/` | One-line product introduction and a single call to action |
+| `/login` | Username + 6-digit PIN auth (no email) |
 | `/dashboard` | One focused next step, rhythm, goals, and insights |
 | `/learn` | Learning paths, skill map, search, and filters |
 | `/session/[skillId]` | Distraction-free adaptive learning session |
 | `/progress` | Mastery trajectory, skill progression, personal bests, achievements |
 | `/plan` | User-controlled goals, schedule, pace, difficulty, and breaks |
-| `/settings` | Profile, motion, reminders, privacy, export, demo reset |
-| `/api/progress` | Auth-aware progress snapshot (demo fallback without Supabase) |
+| `/settings` | Profile, motion, reminders, privacy, export |
+| `/api/progress` | Progress snapshot for the signed-in learner |
 | `/api/health` | Deployment health check |
-| `/auth/callback` | Supabase session exchange endpoint |
+| `/auth/callback` | Session exchange endpoint |
+
+Every learner starts at zero: no sample progress, no sample history, and no
+questions are invented on the fly.
 
 For step-by-step GitHub, Supabase, and Vercel instructions, see [`DEPLOY.md`](DEPLOY.md).
 
@@ -44,10 +47,6 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
-
-### Guided demo
-
-No environment variables are required to explore the full experience. Choose **Explore the guided demo** on `/login`, or open `/dashboard` directly while Supabase is unconfigured. Demo progress persists in browser `localStorage`.
 
 ### Supabase
 
@@ -65,7 +64,9 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 4. In Supabase **Authentication → URL Configuration**, add `http://localhost:3000/auth/callback`.
 5. Run `npm run dev`.
 
-`SUPABASE_SERVICE_ROLE_KEY` (the `sb_secret_…` key) is optional for local demo mode and must only be used on the server. Never prefix it with `NEXT_PUBLIC_`.
+`SUPABASE_SERVICE_ROLE_KEY` (the `sb_secret_…` key) is required so new accounts can be confirmed without an email, and must only be used on the server. Never prefix it with `NEXT_PUBLIC_`.
+
+Optional: `GOOGLE_API_KEY` enables the in-session assistant (extra explanations and hints). The product works without it — every question keeps its own hint.
 
 ## Scripts
 
@@ -101,17 +102,18 @@ src/
 │   │   ├── progress/
 │   │   ├── session/[sessionId]/
 │   │   └── settings/
-│   ├── api/                   # progress + health + demo entry
+│   ├── api/                   # progress + health
 │   ├── auth/callback/         # Supabase exchange
 │   ├── login/
-│   ├── forgot-password/
 │   └── layout.tsx             # global provider
 ├── components/                # shell, dashboard, session, charts, forms
 ├── lib/
 │   ├── actions.ts             # validated Server Actions
+│   ├── assistant.ts           # optional in-session assistant
 │   ├── auth.ts                # cached current-user lookup
 │   ├── data.ts                # server-side dashboard loader
-│   ├── demo-data.ts           # guided content and paths
+│   ├── empty-state.ts         # honest zero state
+│   ├── identity.ts            # username + PIN rules
 │   ├── learning-engine.ts     # adaptive/mastery algorithms
 │   └── supabase/              # browser, server, admin, proxy helpers
 ├── providers/app-provider.tsx # local-first state + Supabase sync

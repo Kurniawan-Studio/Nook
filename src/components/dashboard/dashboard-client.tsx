@@ -23,6 +23,7 @@ import {
 import { MasteryPill } from "@/components/mastery-pill";
 import { PathIcon } from "@/components/path-icon";
 import { ProgressRing } from "@/components/progress-ring";
+import { EmptyState } from "@/components/empty-state";
 import { useApp } from "@/providers/app-provider";
 import { cn, formatRelativeDate } from "@/lib/utils";
 
@@ -48,13 +49,28 @@ function readGreeting() {
 export function DashboardClient() {
   const { dashboard, preferences } = useApp();
   const primaryPath = dashboard.paths[0];
-  const currentSkill = primaryPath.skills.find((skill) => skill.id === primaryPath.nextSkillId) ?? primaryPath.skills[0];
+  const currentSkill = primaryPath?.skills.find((skill) => skill.id === primaryPath.nextSkillId) ?? primaryPath?.skills[0];
   const totalMinutes = dashboard.weeklyActivity.reduce((sum, day) => sum + day.minutes, 0);
   const masteryDelta = dashboard.weeklyActivity.reduce((sum, day) => sum + day.masteryDelta, 0);
   const activeDays = dashboard.weeklyActivity.filter((day) => day.minutes > 0).length;
   const maxMinutes = Math.max(...dashboard.weeklyActivity.map((day) => day.minutes), 1);
   const dateLabel = useSyncExternalStore(subscribeToNothing, readDateLabel, () => "Today");
   const greeting = useSyncExternalStore(subscribeToNothing, readGreeting, () => "Welcome back");
+  const firstName = preferences.displayName.split(" ")[0];
+
+  if (!primaryPath || !currentSkill) {
+    return (
+      <div className="container-page py-10 sm:py-14">
+        <h1 className="font-display text-4xl font-medium sm:text-5xl">
+          {greeting}{firstName ? `, ${firstName}` : ""}.
+        </h1>
+        <EmptyState
+          title="Your library is being prepared."
+          copy="New topics and questions are being added. Once they are ready, your next session will appear right here."
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="container-page py-8 sm:py-10 lg:py-12">
@@ -65,7 +81,7 @@ export function DashboardClient() {
             <span>{dateLabel}</span>
           </div>
           <h1 className="mt-2 font-display text-4xl font-medium sm:text-5xl">
-            {greeting}, {preferences.displayName.split(" ")[0]}.
+            {greeting}{firstName ? `, ${firstName}` : ""}.
           </h1>
           <p className="mt-2 text-sm text-ink-soft">Here’s a focused next step—nothing more.</p>
         </div>

@@ -9,7 +9,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { demoDashboard, defaultPreferences } from "@/lib/demo-data";
+import { emptyDashboard } from "@/lib/empty-state";
+import { defaultPreferences } from "@/lib/preferences";
 import { updateMastery } from "@/lib/learning-engine";
 import type {
   DashboardData,
@@ -20,11 +21,6 @@ import type {
 
 const STORAGE_KEY = "nook.learning-state.v1";
 
-type StoredState = {
-  dashboard: DashboardData;
-  preferences: UserPreferences;
-};
-
 type AppContextValue = {
   dashboard: DashboardData;
   preferences: UserPreferences;
@@ -32,50 +28,65 @@ type AppContextValue = {
   setPreferences: (preferences: UserPreferences) => void;
   setGoal: (goal: LearningGoal) => void;
   completeSession: (result: SessionResult) => void;
-  resetDemo: () => void;
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function readStoredState(): StoredState | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as StoredState;
-  } catch {
-    return null;
-  }
-}
-
-export function AppProvider({ children }: { children: ReactNode }) {
-  const [dashboard, setDashboard] = useState<DashboardData>(demoDashboard);
-  const [preferences, setPreferencesState] = useState<UserPreferences>(defaultPreferences);
+export function AppProvider({
+  children,
+  initialDashboard,
+  initialPreferences,
+}: {
+  children: ReactNode;
+  initialDashboard?: DashboardData;
+  initialPreferences?: UserPreferences;
+}) {
+  const [dashboard, setDashboard] = useState<DashboardData>(initialDashboard ?? emptyDashboard);
+  const [preferences, setPreferencesState] = useState<UserPreferences>(
+    initialPreferences ?? defaultPreferences,
+  );
   const [hydrated, setHydrated] = useState(false);
 
-  /* eslint-disable react-hooks/set-state-in-effect -- Browser-local learning state
-     can only be read after mount; deferring it would flash the demo state. */
+  // The learner's own state arrives from the server. The browser only keeps a
+  // small copy so the app still opens if the network hiccups.
   useEffect(() => {
-    const stored = readStoredState();
-    if (stored?.dashboard) setDashboard(stored.dashboard);
-    if (stored?.preferences) {
-      setPreferencesState({
-        ...defaultPreferences,
-        ...stored.preferences,
-        weeklyDays:
-          stored.preferences.weeklyDays ?? defaultPreferences.weeklyDays,
+    let cancelled = false;
+
+    fetch("/api/progress")
+      .then((response) => (response.ok ? response.json() : null))
+      .then(
+        (payload: { mode?: string; dashboard?: DashboardData; preferences?: UserPreferences } | null) => {
+          if (cancelled || payload?.mode !== "live") return;
+          if (payload.dashboard) setDashboard(payload.dashboard);
+          if (payload.preferences) {
+            setPreferencesState({
+              ...defaultPreferences,
+              ...payload.preferences,
+              weeklyDays: payload.preferences.weeklyDays ?? defaultPreferences.weeklyDays,
+            });
+          }
+        },
+      )
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setHydrated(true);
       });
-    }
-    setHydrated(true);
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     if (!hydrated) return;
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ dashboard, preferences } satisfies StoredState),
-    );
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ dashboard, preferences } satisfies { dashboard: DashboardData; preferences: UserPreferences }),
+      );
+    } catch {
+      // A full or blocked storage must never interrupt learning.
+    }
   }, [dashboard, hydrated, preferences]);
 
   useEffect(() => {
@@ -83,33 +94,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ? "true"
       : "false";
   }, [preferences.reducedMotion]);
-
-  // The progress endpoint is an external system and only returns cloud state
-  // after the local shell has hydrated.
-  useEffect(() => {
-    if (!hydrated) return;
-    let cancelled = false;
-
-    fetch("/api/progress")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((payload: { mode?: string; dashboard?: DashboardData; preferences?: UserPreferences } | null) => {
-        if (cancelled || payload?.mode !== "supabase") return;
-        if (payload.dashboard) setDashboard(payload.dashboard);
-        if (payload.preferences) {
-          setPreferencesState({
-            ...defaultPreferences,
-            ...payload.preferences,
-            weeklyDays:
-              payload.preferences.weeklyDays ?? defaultPreferences.weeklyDays,
-          });
-        }
-      })
-      .catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [hydrated]);
 
   const setPreferences = useCallback((next: UserPreferences) => {
     setPreferencesState(next);
@@ -199,12 +183,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const resetDemo = useCallback(() => {
-    setDashboard(demoDashboard);
-    setPreferencesState(defaultPreferences);
-    if (typeof window !== "undefined") window.localStorage.removeItem(STORAGE_KEY);
-  }, []);
-
   const value = useMemo(
     () => ({
       dashboard,
@@ -213,14 +191,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPreferences,
       setGoal,
       completeSession,
-      resetDemo,
     }),
     [
       completeSession,
       dashboard,
       hydrated,
       preferences,
-      resetDemo,
       setGoal,
       setPreferences,
     ],

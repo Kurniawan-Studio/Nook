@@ -17,7 +17,6 @@ import {
   Save,
   ShieldCheck,
   Sparkles,
-  Timer,
   UserRound,
   Waves,
 } from "lucide-react";
@@ -58,11 +57,8 @@ function Toggle({
 }
 
 export function SettingsClient() {
-  const { preferences, setPreferences, resetDemo } = useApp();
+  const { preferences, setPreferences } = useApp();
   const [saved, setSaved] = useState(false);
-  const supabaseConfigured = Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  );
 
   async function update(patch: Partial<typeof preferences>) {
     const next = { ...preferences, ...patch };
@@ -71,6 +67,11 @@ export function SettingsClient() {
     await savePreferencesAction(next);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 2200);
+  }
+
+  function clearLocalData() {
+    window.localStorage.removeItem("nook.learning-state.v1");
+    setSaved(false);
   }
 
   function exportData() {
@@ -115,12 +116,10 @@ export function SettingsClient() {
             <div className="mt-5 rounded-2xl border border-dashed border-line-strong bg-canvas/45 p-4">
               <div className="flex items-center gap-2.5">
                 <Cloud size={15} className="text-pine" />
-                <p className="text-xs font-bold text-ink">{supabaseConfigured ? "Supabase connected" : "Guided demo mode"}</p>
+                <p className="text-xs font-bold text-ink">Your progress is saved</p>
               </div>
               <p className="mt-2 text-[0.65rem] leading-5 text-ink-faint">
-                {supabaseConfigured
-                  ? "Sessions and preferences sync securely to your Supabase account."
-                  : "Progress is stored on this device. Connect Supabase in .env.local to sync across devices."}
+                Sign in on any device and pick up exactly where you stopped.
               </p>
             </div>
             <p className="mt-4 flex items-center gap-2 text-[0.65rem] text-ink-faint">
@@ -192,8 +191,8 @@ export function SettingsClient() {
               <div className="flex items-center gap-3 rounded-xl bg-canvas/60 p-3.5">
                 <LockKeyhole size={14} className="text-pine" />
                 <div>
-                  <p className="font-bold text-ink">RLS-protected</p>
-                  <p className="mt-0.5 text-[0.62rem] text-ink-faint">You can only access your own learning data.</p>
+                  <p className="font-bold text-ink">Private by default</p>
+                  <p className="mt-0.5 text-[0.62rem] text-ink-faint">Only you can see your learning record.</p>
                 </div>
               </div>
               <div className="flex items-center gap-3 rounded-xl bg-canvas/60 p-3.5">
@@ -317,25 +316,14 @@ export function SettingsClient() {
                 </div>
                 <ChevronRight size={15} className="text-ink-faint" />
               </button>
-              <button type="button" onClick={resetDemo} className="flex w-full items-center gap-3 rounded-xl border border-line bg-canvas/45 p-4 text-left transition-colors hover:bg-danger-soft">
+              <button type="button" onClick={clearLocalData} className="flex w-full items-center gap-3 rounded-xl border border-line bg-canvas/45 p-4 text-left transition-colors hover:bg-danger-soft">
                 <RotateCcw size={15} className="text-danger" />
                 <div className="flex-1">
-                  <p className="text-xs font-bold text-ink">Reset guided demo</p>
-                  <p className="mt-0.5 text-[0.62rem] text-ink-faint">Restore sample paths and progress.</p>
+                  <p className="text-xs font-bold text-ink">Clear this device</p>
+                  <p className="mt-0.5 text-[0.62rem] text-ink-faint">Remove the copy stored in this browser.</p>
                 </div>
                 <ChevronRight size={15} className="text-ink-faint" />
               </button>
-            </div>
-            <div className="mt-5 rounded-2xl border border-warning/20 bg-warning-soft p-4">
-              <div className="flex gap-3">
-                <Timer size={15} className="mt-0.5 shrink-0 text-warning" />
-                <div>
-                  <p className="text-xs font-bold text-ink">No account deletion is required in demo mode</p>
-                  <p className="mt-1 text-[0.62rem] leading-5 text-ink-faint">
-                    When connected, account deletion removes profiles, sessions, attempts, goals, and preferences from Supabase.
-                  </p>
-                </div>
-              </div>
             </div>
           </article>
         </div>

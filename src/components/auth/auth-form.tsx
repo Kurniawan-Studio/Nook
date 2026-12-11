@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState } from "react";
-import { ArrowRight, Check, Eye, EyeOff, Info, Loader2, Sparkles, UserRound } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, Info, Loader2, UserRound } from "lucide-react";
 import { signInAction, signUpAction, type AuthActionState } from "@/lib/actions";
 import { PIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@/lib/identity";
 import { cn } from "@/lib/utils";
@@ -114,18 +113,8 @@ export function AuthForm({ initialMode = "signin" }: { initialMode?: "signin" | 
         </button>
       </form>
 
-      <div className="my-6 flex items-center gap-3">
-        <span className="h-px flex-1 bg-line" />
-        <span className="text-[0.62rem] font-bold uppercase tracking-[0.1em] text-ink-faint">or</span>
-        <span className="h-px flex-1 bg-line" />
-      </div>
-
-      <Link href="/api/demo" className="button-secondary w-full !min-h-[3.1rem]">
-        <Sparkles size={15} /> Explore the guided demo
-      </Link>
-
-      <p className="mt-4 text-center text-[0.62rem] leading-5 text-ink-faint">
-        Demo mode stays in this browser only. Create an account to keep your progress in sync.
+      <p className="mt-6 text-center text-[0.62rem] leading-5 text-ink-faint">
+        Your name and PIN are the only things we ask for.
       </p>
     </div>
   );

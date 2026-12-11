@@ -41,9 +41,8 @@ export async function proxy(request: NextRequest) {
     const isProtected = PROTECTED_PREFIXES.some(
       (prefix) => path === prefix || path.startsWith(`${prefix}/`),
     );
-    const hasDemo = Boolean(request.cookies.get("nook_demo")?.value);
 
-    if (!user && !hasDemo && isProtected) {
+    if (!user && isProtected) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("next", path);
       return NextResponse.redirect(loginUrl);

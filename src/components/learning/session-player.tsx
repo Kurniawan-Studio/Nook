@@ -25,7 +25,6 @@ import { ChallengeCard } from "@/components/learning/challenge-card";
 import { FeedbackPanel } from "@/components/learning/feedback-panel";
 import { MasteryPill } from "@/components/mastery-pill";
 import { ProgressRing } from "@/components/progress-ring";
-import { demoChallenges } from "@/lib/demo-data";
 import {
   chooseChallenge,
   evaluateAnswer,
@@ -46,42 +45,32 @@ import { cn, clamp } from "@/lib/utils";
 
 type Phase = "intro" | "question" | "feedback" | "break" | "complete";
 
-const fallbackChallenge = (skill: Skill): Challenge => ({
-  id: `ch-fallback-${skill.id}`,
-  skillId: skill.id,
+/** Placeholder only: it is never shown, it just keeps the state shape valid. */
+const EMPTY_SKILL: Skill = {
+  id: "",
+  title: "",
+  shortTitle: "",
+  description: "",
+  mastery: 0,
+  confidence: 0,
+  stage: "new",
+  attempts: 0,
+  lastPracticed: "",
+  prerequisites: [],
+};
+
+/** Placeholder only: shown when a topic has no questions yet. */
+const PLACEHOLDER_CHALLENGE: Challenge = {
+  id: "pending",
+  skillId: "",
   type: "multiple-choice",
-  difficulty: 3,
-  eyebrow: "Think it through",
-  prompt: `Which approach best helps you build genuine understanding of ${skill.title}?`,
-  options: [
-    {
-      id: "mechanism",
-      label: "Explain the mechanism and test it on a new example",
-      detail: "Transfer is the clearest evidence of understanding.",
-    },
-    {
-      id: "memorize",
-      label: "Memorize the definition once and move on",
-      detail: "A definition alone is not durable understanding.",
-    },
-    {
-      id: "speed",
-      label: "Answer as quickly as possible",
-      detail: "Speed does not establish understanding.",
-    },
-    {
-      id: "guess",
-      label: "Rely on the most familiar answer",
-      detail: "Familiarity can hide a misconception.",
-    },
-  ],
-  correctOptionId: "mechanism",
-  explanation:
-    "Deep understanding becomes durable when you can explain why something works and recognize that idea in a different context.",
-  misconception: "Recall feels familiar, but application is the stronger test of mastery.",
-  hint: "Think about what would let you use this idea without repeating the same example.",
-  estimatedMinutes: 3,
-});
+  difficulty: 1,
+  eyebrow: "",
+  prompt: "",
+  explanation: "",
+  hint: "",
+  estimatedMinutes: 1,
+};
 
 function playCompletionTone(enabled: boolean) {
   if (!enabled || typeof window === "undefined") return;
@@ -106,68 +95,6 @@ function playCompletionTone(enabled: boolean) {
   }
 }
 
-function fallbackChallenges(skill: Skill): Challenge[] {
-  return [
-    fallbackChallenge(skill),
-    {
-      id: `ch-fallback-explain-${skill.id}`,
-      skillId: skill.id,
-      type: "true-false",
-      difficulty: 2,
-      eyebrow: "Check your reasoning",
-      prompt: `You can build lasting understanding of ${skill.title} by explaining the idea in your own words.`,
-      options: [
-        { id: "true", label: "True" },
-        { id: "false", label: "False" },
-      ],
-      correctOptionId: "true",
-      explanation:
-        "Being able to restate an idea in your own words is a useful signal of understanding, especially when you can also explain why it works.",
-      hint: "Compare explaining with merely recognizing a familiar phrase.",
-      estimatedMinutes: 2,
-    },
-    {
-      id: `ch-fallback-transfer-${skill.id}`,
-      skillId: skill.id,
-      type: "multiple-choice",
-      difficulty: 3,
-      eyebrow: "Apply the idea",
-      prompt: `Which activity gives the strongest evidence that you understand ${skill.title}?`,
-      options: [
-        { id: "familiar", label: "Repeat a familiar worked example" },
-        { id: "new", label: "Use the idea to explain a situation you have not seen before", detail: "Transfer reveals durable understanding." },
-        { id: "read", label: "Reread the same paragraph several times" },
-        { id: "speed", label: "Finish a quiz as quickly as possible" },
-      ],
-      correctOptionId: "new",
-      explanation:
-        "A new context asks you to recognize the essential idea without a memorized template. That is much stronger evidence than repeating something familiar.",
-      misconception: "Recognition feels easy, but it often overestimates mastery.",
-      hint: "Choose the option that creates a genuinely new example.",
-      estimatedMinutes: 3,
-    },
-    {
-      id: `ch-fallback-refine-${skill.id}`,
-      skillId: skill.id,
-      type: "multiple-choice",
-      difficulty: 4,
-      eyebrow: "Mastery check",
-      prompt: `What is the most useful next step after a ${skill.title} session that felt difficult?`,
-      options: [
-        { id: "double", label: "Double the difficulty immediately" },
-        { id: "pause", label: "Identify the specific uncertainty and revisit it at a manageable level", detail: "Precision is more useful than brute force." },
-        { id: "avoid", label: "Avoid the concept permanently" },
-        { id: "speed", label: "Memorize a faster answer without revisiting the idea" },
-      ],
-      correctOptionId: "pause",
-      explanation:
-        "A precise, manageable revisit turns a vague struggle into a solvable learning gap. You are not punished for difficulty; you use it as information.",
-      hint: "Look for the response that treats difficulty as useful information.",
-      estimatedMinutes: 3,
-    },
-  ];
-}
-
 export function SessionPlayer({
   skillId,
   challenges,
@@ -178,15 +105,16 @@ export function SessionPlayer({
   const router = useRouter();
   const { dashboard, preferences, completeSession } = useApp();
   const path = dashboard.paths.find((item) => item.skills.some((skill) => skill.id === skillId));
-  const skill = path?.skills.find((item) => item.id === skillId) ?? dashboard.paths[0].skills[0];
+  const skill = path?.skills.find((item) => item.id === skillId) ?? dashboard.paths[0]?.skills[0] ?? EMPTY_SKILL;
   const activePath = path ?? dashboard.paths[0];
-  // The challenge bank comes from Supabase when it is configured; the bundled
-  // copy keeps the guided demo (and skills without a bank yet) working.
-  const challengeSource = challenges?.length ? challenges : demoChallenges;
-  const specificChallenges = challengeSource.filter((challenge) => challenge.skillId === skillId);
-  const challengePool = specificChallenges.length ? specificChallenges : fallbackChallenges(skill);
+  // Questions come from the catalogue only. Nothing is invented for the
+  // learner: a topic without questions simply is not ready yet.
+  const challengePool = (challenges ?? []).filter((challenge) => challenge.skillId === skillId);
 
-  const targetQuestions = clamp(Math.round(preferences.sessionLength / 4), 3, 6);
+  const targetQuestions = Math.max(
+    1,
+    Math.min(clamp(Math.round(preferences.sessionLength / 4), 3, 6), challengePool.length),
+  );
   const breakAt = targetQuestions >= 5 ? 3 : 2;
 
   const [phase, setPhase] = useState<Phase>("intro");
@@ -194,7 +122,7 @@ export function SessionPlayer({
   const [currentAttempt, setCurrentAttempt] = useState<AttemptResult | null>(null);
   const [challenge, setChallenge] = useState<Challenge>(() => {
     const initialDifficulty = Math.max(1, Math.min(4, Math.round(skill.mastery / 25) + 1)) as Difficulty;
-    return chooseChallenge(challengePool, skill, [], initialDifficulty);
+    return chooseChallenge(challengePool, skill, [], initialDifficulty) ?? PLACEHOLDER_CHALLENGE;
   });
   const [response, setResponse] = useState<string | string[]>([]);
   const [hintVisible, setHintVisible] = useState(false);
@@ -322,7 +250,7 @@ export function SessionPlayer({
       const saveResult = await completeSessionAction(result);
       if (!saveResult.success) {
         setSaveError(
-          "Your progress is safe on this device, but cloud sync needs Supabase configuration.",
+          "Your progress is safe on this device. Sign in again to sync it.",
         );
         return false;
       }
@@ -347,6 +275,27 @@ export function SessionPlayer({
     ? Math.round(attempts.reduce((sum, attempt) => sum + attempt.timeSpentSeconds, 0) / attempts.length)
     : 0;
   const stageChanged = masteryPreview.stageChanged;
+
+  // Nothing is invented for the learner. If a topic has no questions yet, the
+  // session says so plainly instead of showing made-up material.
+  if (!path || challengePool.length === 0) {
+    return (
+      <SessionFrame elapsedSeconds={elapsedSeconds}>
+        <div className="mx-auto grid min-h-[calc(100vh-6.5rem)] w-full max-w-2xl place-content-center py-16 text-center">
+          <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-mint text-pine">
+            <BookOpen size={22} />
+          </span>
+          <h1 className="mt-6 font-display text-3xl sm:text-4xl">Questions for this topic are not ready yet.</h1>
+          <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-ink-soft">
+            We never fill the space with made-up questions. Choose another topic and we will get you started right away.
+          </p>
+          <Link href="/learn" className="button-primary mx-auto mt-7">
+            Choose another topic <ArrowRight size={16} />
+          </Link>
+        </div>
+      </SessionFrame>
+    );
+  }
 
   if (phase === "intro") {
     return (

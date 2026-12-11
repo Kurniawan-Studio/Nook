@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { loadDashboardData, loadProgressSnapshot, loadUserPreferences } from "@/lib/data";
+import { emptyDashboard } from "@/lib/empty-state";
+import { defaultPreferences } from "@/lib/preferences";
 import { isSupabaseConfigured } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -8,11 +10,10 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   if (!isSupabaseConfigured()) {
     return NextResponse.json({
-      mode: "demo",
-      message: "Supabase is not configured. Returning guided demo state.",
+      mode: "empty",
       progress: await loadProgressSnapshot(),
-      dashboard: await loadDashboardData(),
-      preferences: await loadUserPreferences(),
+      dashboard: emptyDashboard,
+      preferences: defaultPreferences,
     });
   }
 
@@ -31,8 +32,7 @@ export async function GET() {
   ]);
 
   return NextResponse.json({
-    mode: "supabase",
-    userId: user.id,
+    mode: "live",
     progress: snapshot,
     dashboard,
     preferences,

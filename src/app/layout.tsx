@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { AppProvider } from "@/providers/app-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -25,9 +24,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body>
-        <AppProvider>{children}</AppProvider>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

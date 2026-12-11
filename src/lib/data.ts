@@ -1,8 +1,10 @@
 import { cache } from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
-import { defaultPreferences, demoAchievements, demoDashboard } from "@/lib/demo-data";
+import { EMPTY_PERSONAL_BEST, emptyDashboard, emptyWeek } from "@/lib/empty-state";
+import { defaultPreferences } from "@/lib/preferences";
 import { STAGE_LABELS, stageForMastery } from "@/lib/learning-engine";
+import { usernameFromEmail } from "@/lib/identity";
 import type {
   Achievement,
   Challenge,
@@ -70,12 +72,6 @@ type StatsPayload = {
   paths?: Array<{ slug: string; nextSkill: string | null }>;
 };
 
-const EMPTY_PERSONAL_BEST = {
-  label: "Longest focused session",
-  value: "—",
-  detail: "Finish a session to set your first benchmark.",
-};
-
 const CHALLENGE_TYPES = ["multiple-choice", "true-false", "ordering", "short-answer"] as const;
 
 type ChallengeRow = {
@@ -103,23 +99,6 @@ function shortTitle(title: string) {
     .filter((word) => word !== "&")
     .slice(0, 2)
     .join(" ");
-}
-
-/** A calm, honest zero-week for accounts that have not practised yet. */
-function emptyWeek(): WeeklyActivity[] {
-  const days: WeeklyActivity[] = [];
-  for (let offset = 6; offset >= 0; offset -= 1) {
-    const date = new Date();
-    date.setDate(date.getDate() - offset);
-    days.push({
-      day: date.toLocaleDateString("en-US", { weekday: "short" }),
-      minutes: 0,
-      masteryDelta: 0,
-      sessions: 0,
-      isToday: offset === 0,
-    });
-  }
-  return days;
 }
 
 function toChallenge(row: ChallengeRow): Challenge | null {
@@ -150,9 +129,9 @@ function toChallenge(row: ChallengeRow): Challenge | null {
 }
 
 export const loadDashboardData = cache(async (): Promise<DashboardData> => {
-  if (!isSupabaseConfigured()) return demoDashboard;
+  if (!isSupabaseConfigured()) return emptyDashboard;
   const user = await getCurrentUser();
-  if (!user) return demoDashboard;
+  if (!user) return emptyDashboard;
 
   const supabase = await createClient();
   const [pathsResult, goalsResult, eventsResult, catalogResult, statsResult] = await Promise.all([
@@ -169,7 +148,7 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
     supabase.rpc("nook_dashboard_stats"),
   ]);
 
-  if (pathsResult.error || !pathsResult.data?.length) return demoDashboard;
+  if (pathsResult.error || !pathsResult.data?.length) return emptyDashboard;
 
   const stats = (statsResult.data ?? {}) as StatsPayload;
   const progressBySkill = new Map((stats.skills ?? []).map((row) => [row.slug, row]));
@@ -236,16 +215,7 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
   }));
 
   const statsByAchievement = new Map((stats.achievements ?? []).map((row) => [row.slug, row]));
-  const catalog: AchievementRow[] =
-    catalogResult.data?.length
-      ? (catalogResult.data as AchievementRow[])
-      : demoAchievements.map((achievement) => ({
-          slug: achievement.id,
-          name: achievement.name,
-          description: achievement.description,
-          icon: achievement.icon,
-          tone: achievement.tone,
-        }));
+  const catalog: AchievementRow[] = (catalogResult.data ?? []) as AchievementRow[];
 
   const achievements: Achievement[] = catalog.map((row) => {
     const stat = statsByAchievement.get(row.slug);
@@ -298,6 +268,12 @@ export const loadUserPreferences = cache(async () => {
   const user = await getCurrentUser();
   if (!user) return defaults;
 
+  // The learner's own name is the only identity shown anywhere.
+  const fallbackName =
+    (typeof user.user_metadata?.username === "string" && user.user_metadata.username) ||
+    usernameFromEmail(user.email) ||
+    "";
+
   const supabase = await createClient();
   const { data } = await supabase
     .from("user_preferences")
@@ -305,11 +281,11 @@ export const loadUserPreferences = cache(async () => {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  if (!data) return defaults;
+  if (!data) return { ...defaults, displayName: fallbackName };
 
   return {
     ...defaults,
-    displayName: (data.display_name as string | null) ?? defaults.displayName,
+    displayName: (data.display_name as string | null) ?? fallbackName,
     sessionLength:
       (data.session_length_minutes as UserPreferences["sessionLength"] | null) ??
       defaults.sessionLength,
@@ -328,8 +304,8 @@ export const loadUserPreferences = cache(async () => {
 });
 
 /**
- * The challenge bank lives in Supabase so the catalog can grow without a
- * deploy. The guided demo keeps using its bundled copy.
+ * The challenge bank lives in the catalogue, so new material can be added
+ * without shipping a new build.
  */
 export const loadSkillChallenges = cache(async (skillSlug: string): Promise<Challenge[]> => {
   if (!isSupabaseConfigured() || !skillSlug) return [];

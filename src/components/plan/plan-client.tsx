@@ -33,7 +33,7 @@ export function PlanClient() {
   const { dashboard, preferences, setPreferences, setGoal } = useApp();
   const nextPath = dashboard.paths[0];
   const nextSkill =
-    nextPath.skills.find((skill) => skill.id === nextPath.nextSkillId) ?? nextPath.skills[0];
+    nextPath?.skills.find((skill) => skill.id === nextPath.nextSkillId) ?? nextPath?.skills[0];
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -309,16 +309,22 @@ export function PlanClient() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[0.62rem] font-bold uppercase tracking-[0.1em] text-pine">
-                  {nextPath.shortTitle} · {nextSkill.shortTitle}
+                  {nextPath && nextSkill ? `${nextPath.shortTitle} · ${nextSkill.shortTitle}` : "Your next topic"}
                 </p>
                 <p className="mt-2 font-display text-2xl font-semibold">{preferences.sessionLength} focused minutes</p>
                 <p className="mt-1.5 text-xs leading-5 text-ink-soft">{preferences.difficultyMode === "adaptive" ? "Challenge level adapts to your evidence" : preferences.difficultyMode}</p>
               </div>
               <span className="grid size-11 place-items-center rounded-2xl bg-pine text-white"><Waves size={19} /></span>
             </div>
-            <Link href={`/session/${nextSkill.id}`} className="button-primary mt-6 w-full">
-              Start this session <ArrowRight size={16} />
-            </Link>
+            {nextSkill ? (
+              <Link href={`/session/${nextSkill.id}`} className="button-primary mt-6 w-full">
+                Start this session <ArrowRight size={16} />
+              </Link>
+            ) : (
+              <p className="mt-6 rounded-xl bg-canvas/70 px-4 py-3 text-xs text-ink-faint">
+                Your first topic is being prepared. Check back soon.
+              </p>
+            )}
           </div>
           <div className="mt-4 flex items-center gap-2.5 text-[0.62rem] text-ink-faint">
             <CircleCheck size={13} className="text-pine" /> One primary action. Nothing else competing for attention.

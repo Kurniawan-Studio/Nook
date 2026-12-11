@@ -39,11 +39,17 @@ const achievementIcons = {
 export function ProgressClient() {
   const { dashboard } = useApp();
   const allSkills = dashboard.paths.flatMap((path) => path.skills.map((skill) => ({ ...skill, path })));
-  const averageMastery = Math.round(allSkills.reduce((sum, skill) => sum + skill.mastery, 0) / allSkills.length);
+  const averageMastery = allSkills.length
+    ? Math.round(allSkills.reduce((sum, skill) => sum + skill.mastery, 0) / allSkills.length)
+    : 0;
   const independentSkills = allSkills.filter((skill) => skill.mastery >= 50).length;
   const totalMinutes = dashboard.weeklyActivity.reduce((sum, day) => sum + day.minutes, 0);
   const correctionCount = dashboard.recentEvents.filter((event) => event.kind === "correction").length;
   const earnedCount = dashboard.achievements.filter((achievement) => achievement.earned).length;
+  const nextSkill =
+    dashboard.paths
+      .flatMap((path) => path.skills)
+      .find((skill) => skill.id === dashboard.paths[0]?.nextSkillId) ?? allSkills[0];
 
   return (
     <div className="container-page py-8 sm:py-10 lg:py-12">
@@ -57,15 +63,17 @@ export function ProgressClient() {
             Progress here comes from demonstrations of understanding. There is no leaderboard to climb and nothing you can lose by resting.
           </p>
         </div>
-        <Link href="/session/skill-sampling" className="button-primary self-start">
-          Practice the next concept <ArrowRight size={16} />
-        </Link>
+        {nextSkill ? (
+          <Link href={`/session/${nextSkill.id}`} className="button-primary self-start">
+            Practice the next concept <ArrowRight size={16} />
+          </Link>
+        ) : null}
       </header>
 
       <section className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { label: "Average mastery", value: `${averageMastery}%`, detail: "Across active paths", icon: TrendingUp },
-          { label: "Independent or better", value: `${independentSkills}`, detail: "of 17 tracked skills", icon: Brain },
+          { label: "Independent or better", value: `${independentSkills}`, detail: `of ${allSkills.length} tracked skills`, icon: Brain },
           { label: "Focused time", value: `${totalMinutes}m`, detail: "This week", icon: Clock3 },
           { label: "Useful corrections", value: `${correctionCount}`, detail: "Misconceptions clarified", icon: RotateCcw },
         ].map((metric) => (
@@ -83,7 +91,7 @@ export function ProgressClient() {
 
       <section className="mt-5 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
         <article className="surface rounded-[1.7rem] p-6 sm:p-7">
-          <MasteryChart />
+          <MasteryChart week={dashboard.weeklyActivity} />
         </article>
 
         <article className="surface rounded-[1.7rem] p-6 sm:p-7">
@@ -96,9 +104,9 @@ export function ProgressClient() {
           </div>
           <div className="mt-6 space-y-3">
             {[
-              { icon: Clock3, value: "24 min", label: "Focused session", note: "Depth over speed" },
-              { icon: Compass, value: "3 skills", label: "Reached independent", note: "Demonstrated repeatedly" },
-              { icon: Sparkles, value: "92%", label: "Best mastery insight", note: "Inference & uncertainty" },
+              { icon: Clock3, value: dashboard.personalBest.value, label: dashboard.personalBest.label, note: dashboard.personalBest.detail },
+              { icon: Compass, value: `${independentSkills}`, label: "Reached independent", note: "Demonstrated repeatedly" },
+              { icon: Sparkles, value: `${averageMastery}%`, label: "Best mastery estimate", note: "Your own trajectory" },
             ].map((item) => (
               <div key={item.label} className="flex items-center gap-3.5 rounded-2xl border border-line bg-canvas/55 p-4">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-paper text-pine"><item.icon size={17} /></span>
@@ -106,7 +114,7 @@ export function ProgressClient() {
                   <p className="font-display text-xl font-semibold">{item.value}</p>
                   <p className="text-[0.68rem] font-bold text-ink">{item.label}</p>
                 </div>
-                <p className="text-right text-[0.6rem] font-semibold text-ink-faint">{item.note}</p>
+                <p className="max-w-[9rem] text-right text-[0.6rem] font-semibold text-ink-faint">{item.note}</p>
               </div>
             ))}
           </div>

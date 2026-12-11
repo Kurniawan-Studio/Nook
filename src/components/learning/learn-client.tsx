@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { MasteryPill } from "@/components/mastery-pill";
 import { PathIcon } from "@/components/path-icon";
+import { EmptyState } from "@/components/empty-state";
 import { useApp } from "@/providers/app-provider";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,18 @@ export function LearnClient() {
       return matchesCategory && matchesQuery;
     });
   }, [category, dashboard.paths, query]);
+
+  if (!activePath) {
+    return (
+      <div className="container-page py-10 sm:py-14">
+        <h1 className="font-display text-4xl font-medium sm:text-5xl">Learn</h1>
+        <EmptyState
+          title="No topics available yet."
+          copy="New learning paths are being prepared. They will show up here as soon as they are ready."
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="container-page py-8 sm:py-10 lg:py-12">

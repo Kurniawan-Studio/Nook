@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
@@ -47,7 +46,7 @@ export async function signInAction(
   formData: FormData,
 ): Promise<AuthActionState> {
   if (!isSupabaseConfigured()) {
-    return { error: "Accounts are not available yet. Use the guided demo instead." };
+    return { error: "Accounts are not available yet. Please try again soon." };
   }
 
   const identity = readIdentity(formData);
@@ -69,7 +68,7 @@ export async function signUpAction(
   formData: FormData,
 ): Promise<AuthActionState> {
   if (!isSupabaseConfigured()) {
-    return { error: "Accounts are not available yet. Use the guided demo instead." };
+    return { error: "Accounts are not available yet. Please try again soon." };
   }
 
   const identity = readIdentity(formData);
@@ -188,8 +187,6 @@ export async function signOutAction() {
     const supabase = await createClient();
     await supabase.auth.signOut();
   }
-  const cookieStore = await cookies();
-  cookieStore.delete("nook_demo");
   redirect("/");
 }
 

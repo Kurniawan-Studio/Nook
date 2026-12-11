@@ -53,6 +53,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...
 SUPABASE_SERVICE_ROLE_KEY=sb_secret_...
 NEXT_PUBLIC_APP_URL=https://YOUR-VERCEL-APP.vercel.app
 NEXT_PUBLIC_APP_NAME=NOOK
+GOOGLE_API_KEY=...            # optional: in-session assistant
 ```
 
 6. Deploy.
@@ -68,7 +69,7 @@ curl https://YOUR-VERCEL-APP.vercel.app/api/progress
 Expected:
 
 - `/api/health` → `{"status":"ok",...}`
-- `/api/progress` → `mode:"demo"` before login, `mode:"supabase"` after login.
+- `/api/progress` → `mode:"anonymous"` before login, `mode:"live"` after login.
 
 ## 5. Enable GitHub auto-deploys
 
