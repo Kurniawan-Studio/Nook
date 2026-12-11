@@ -610,6 +610,43 @@ as $$
      order by s.duration_minutes desc, s.created_at desc
      limit 1
   ),
+  path_next as (
+    -- Where each learner should continue: the first skill of the path they
+    -- have not mastered yet. This is per learner, never shared.
+    select lp.slug as path_slug,
+           (
+             select s2.slug
+               from public.skills s2
+               left join public.user_skill_progress p2
+                 on p2.skill_slug = s2.slug and p2.user_id = me.uid
+              where s2.path_slug = lp.slug
+                and coalesce(p2.mastery, 0) < 90
+              order by s2.order_index
+              limit 1
+           ) as next_skill,
+           (
+             select s3.slug
+               from public.skills s3
+              where s3.path_slug = lp.slug
+              order by s3.order_index
+              limit 1
+           ) as first_skill
+      from public.learning_paths lp
+      cross join me
+  ),
+  paths_json as (
+    select coalesce(
+      jsonb_agg(
+        jsonb_build_object(
+          'slug', path_slug,
+          'nextSkill', coalesce(next_skill, first_skill)
+        )
+        order by path_slug
+      ),
+      '[]'::jsonb
+    ) as value
+    from path_next
+  ),
   evidence as (
     select
       (select count(*) from public.learning_sessions s where s.user_id = me.uid) as sessions,
@@ -670,6 +707,7 @@ as $$
   )
   select jsonb_build_object(
     'skills', (select value from skill_rows),
+    'paths', (select value from paths_json),
     'weekly', (select value from week_json),
     'personalBest', coalesce(
       (select jsonb_build_object(
@@ -781,7 +819,9 @@ begin
      set mastery_delta = v_delta
    where id = p_session_id and user_id = v_uid;
 
-  -- Keep the path pointing at the skill that continues the chain.
+  -- Keep the catalog pointer in step with the skill chain. The per-learner
+  -- "continue here" position is computed in nook_dashboard_stats(), so one
+  -- learner's progress never moves another learner's starting point.
   select s.next_skill_slug, s.title
     into v_next_slug, v_skill_title
     from public.skills s
@@ -790,7 +830,8 @@ begin
   if v_next_slug is not null then
     update public.learning_paths
        set next_skill_slug = v_next_slug
-     where slug = p_path_slug;
+     where slug = p_path_slug
+       and next_skill_slug is null;
   end if;
 
   -- Gentle goal progress: minutes and sessions count, nothing is penalised.

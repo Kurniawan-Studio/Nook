@@ -67,6 +67,7 @@ type StatsPayload = {
     earned: boolean;
     earnedAt: string | null;
   }>;
+  paths?: Array<{ slug: string; nextSkill: string | null }>;
 };
 
 const EMPTY_PERSONAL_BEST = {
@@ -172,6 +173,7 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
 
   const stats = (statsResult.data ?? {}) as StatsPayload;
   const progressBySkill = new Map((stats.skills ?? []).map((row) => [row.slug, row]));
+  const nextSkillByPath = new Map((stats.paths ?? []).map((row) => [row.slug, row.nextSkill]));
 
   const paths: LearningPath[] = pathsResult.data.map((path) => {
     const icon = ["chart", "atom", "layers", "code"].includes(path.icon)
@@ -217,7 +219,8 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
       progress: average,
       mastery: average,
       estimatedMinutes: path.estimated_minutes ?? 15,
-      nextSkillId: path.next_skill_slug ?? skills[0]?.id ?? "",
+      nextSkillId:
+        nextSkillByPath.get(path.slug) ?? path.next_skill_slug ?? skills[0]?.id ?? "",
       skills,
     };
   });
