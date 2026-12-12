@@ -32,14 +32,15 @@ export type MaterialSearchResult = {
 
 function buildPrompt(query: string, materials: SearchableMaterial[]) {
   return [
-    "You answer one learner's question and teach them what they asked about.",
+    "You answer one learner's question about a topic they are studying.",
     "Rules:",
-    "- If their material below answers the question, use that material. Name the material you used, like this: Source: <title>.",
-    "- If their material does not answer it, or they have no material yet, teach the topic from your own knowledge in plain, accurate, specific words.",
-    "- Never invent facts, never guess, and never leave the answer hanging.",
-    "- Answer in the same language and the same script as the question. Never switch to English.",
-    "- Keep it short: at most six short sentences.",
-    "- End with one line that says where the answer came from: either 'Source: <title>' from their material, or 'New: not in your material yet'.",
+    "- Start with the answer. The very first sentence must already contain it.",
+    "- Write the entire answer in the language and the script of the QUESTION. If the question is English, answer in English. Never switch language, never translate, never drift into another one.",
+    "- Their material below is the first source. If it covers the question, even partly, answer from it and finish with a last line that repeats the material's exact title.",
+    "- Only teach from your own knowledge when their material does not cover it. Then finish with a last line, in the same language, saying it is not in their material yet.",
+    "- Never invent facts, never guess, never leave the answer hanging.",
+    "- Never restate or echo the question. No greeting, no praise, no 'great question', no closing summary, no advice about studying.",
+    "- Three short sentences at most, then the last line about where it came from. Every sentence must add something new.",
     "",
     `QUESTION: ${query}`,
     "",
@@ -61,7 +62,7 @@ async function callModel(model: string, prompt: string) {
     signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
+      generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
     }),
   });
 
@@ -111,7 +112,7 @@ function searchByKeyword(query: string, materials: SearchableMaterial[]) {
   if (!hits.length) {
     return {
       answer:
-        "No part of your material matches that question yet. You can still build a study set from it: press the button below and we will write the explanation, the concepts and the questions for you.",
+        "Nothing in your material answers that yet. Press the button below and we will write the explanation, the concepts and the questions for you.",
       sources: [] as string[],
       fromOwnMaterial: false,
     };
@@ -134,7 +135,7 @@ export async function searchOwnMaterial(
   if (!materials.length && !isAssistantEnabled()) {
     return {
       answer:
-        "You have not added any material yet. Ask your question anyway: the answer becomes your own study material in one click.",
+        "You have no material yet. Ask anyway: the answer becomes your study material in one click.",
       sources: [],
       usedAssistant: false,
       fromOwnMaterial: false,

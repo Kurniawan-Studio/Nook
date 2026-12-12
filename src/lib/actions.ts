@@ -46,6 +46,18 @@ function readIdentity(formData: FormData): Identity | { error: string } {
   return { username, pin };
 }
 
+/**
+ * Where to send a learner after signing in. Anything that is not a plain
+ * local path is ignored, so a crafted link can never send them elsewhere.
+ */
+function readNextPath(formData: FormData): string {
+  const value = String(formData.get("next") ?? "").trim();
+  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
+    return "/dashboard";
+  }
+  return value;
+}
+
 export async function signInAction(
   _previous: AuthActionState,
   formData: FormData,
@@ -65,7 +77,7 @@ export async function signInAction(
   if (error) return { error: identityMessages.mismatch };
 
   revalidatePath("/", "layout");
-  redirect("/dashboard");
+  redirect(readNextPath(formData));
 }
 
 export async function signUpAction(
@@ -145,7 +157,7 @@ export async function signUpAction(
   }
 
   revalidatePath("/", "layout");
-  redirect("/dashboard");
+  redirect(readNextPath(formData));
 }
 
 export async function updatePinAction(

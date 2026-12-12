@@ -22,6 +22,15 @@ type Answer = {
   fromOwnMaterial: boolean;
 };
 
+/** What happens while the material is written, in the learner's own words. */
+const BUILD_STEPS = [
+  "Reading your question",
+  "Writing the explanation",
+  "Breaking it into concepts",
+  "Writing your questions",
+];
+const BUILD_STEP_AFTER = [0, 4, 12, 20];
+
 /**
  * The one thing this app is for: ask a question, and turn it into your own
  * study material.
@@ -49,9 +58,24 @@ export function MaterialStudio({ compact = false }: { compact?: boolean }) {
     if (!built || built.status !== "pending") return;
     const timer = setInterval(() => {
       void refresh();
-    }, 4000);
+    }, 3000);
     return () => clearInterval(timer);
   }, [built, refresh]);
+
+  // Waiting should feel like progress, not like a stuck screen. The counter is
+  // reset in the button handler; the effect only ticks while waiting.
+  const waiting = building || built?.status === "pending";
+  const [buildSeconds, setBuildSeconds] = useState(0);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setBuildSeconds((value) => value + 1), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
+  const buildStep = BUILD_STEP_AFTER.reduce(
+    (active, after, index) => (buildSeconds >= after ? index : active),
+    0,
+  );
 
   function ask(event: React.FormEvent) {
     event.preventDefault();
@@ -61,6 +85,7 @@ export function MaterialStudio({ compact = false }: { compact?: boolean }) {
     setError(null);
     setAnswer(null);
     setMaterialId(null);
+    setBuildSeconds(0);
 
     startAsking(async () => {
       const response = await searchMaterialAction(text);
@@ -82,6 +107,7 @@ export function MaterialStudio({ compact = false }: { compact?: boolean }) {
     if (text.length < 2) return;
 
     setError(null);
+    setBuildSeconds(0);
     startBuilding(async () => {
       const response = await generateMaterialAction(text, answer?.answer);
       if (!response.success) {
@@ -143,9 +169,12 @@ export function MaterialStudio({ compact = false }: { compact?: boolean }) {
 
       {answer ? (
         <div className="mt-5 rounded-[1.4rem] border border-line bg-paper p-4 sm:p-5">
+          <p className="eyebrow mb-2.5 flex items-center gap-1.5">
+            <Sparkles size={12} className="text-pine" /> Answer
+          </p>
           <p
             dir="auto"
-            className="whitespace-pre-wrap break-words text-sm leading-6 text-ink-soft"
+            className="whitespace-pre-wrap break-words text-[0.95rem] leading-7 text-ink"
           >
             {answer.answer}
           </p>
@@ -164,47 +193,73 @@ export function MaterialStudio({ compact = false }: { compact?: boolean }) {
             </div>
           ) : null}
 
-          {!built ? (
+          {!built && !building ? (
             <div className="mt-5 border-t border-line pt-4">
               <p className="text-xs font-bold text-ink">
                 {answer.fromOwnMaterial
-                  ? "Turn this into your own study material."
-                  : "Happy with this answer? Turn it into your own study material."}
+                  ? "Make this your own study material."
+                  : "Turn this into your own study material."}
               </p>
               <p className="mt-1 text-[0.65rem] leading-5 text-ink-faint">
-                One click: we write the full explanation, break it into concepts, and write the
-                questions so you can test yourself.
+                One click: the full explanation, the concepts, and the questions to test yourself.
               </p>
               <button
                 type="button"
                 onClick={build}
-                disabled={building}
                 className="button-primary mt-3 w-full !min-h-[3.5rem] !text-sm"
               >
-                {building ? (
-                  <>
-                    <Loader2 size={17} className="animate-spin" /> Writing your material…
-                  </>
-                ) : (
-                  <>
-                    <Wand2 size={17} /> Oke, build my material
-                  </>
-                )}
+                <Wand2 size={17} /> Oke, build my material
               </button>
             </div>
           ) : null}
 
-          {built && !isReady ? (
-            <div className="mt-5 flex items-center gap-3 rounded-2xl bg-mint-soft p-4">
-              <Loader2 size={18} className="animate-spin text-pine" />
-              <div>
-                <p className="text-xs font-bold text-pine-dark">
-                  Writing your study material…
-                </p>
-                <p className="mt-0.5 text-[0.65rem] text-ink-faint">
-                  The explanation, the concepts and the questions are on their way.
-                </p>
-              </div>
+          {waiting ? (
+            <div className="mt-5 rounded-2xl border border-pine/15 bg-mint-soft p-4">
+              <p className="flex items-center gap-2 text-xs font-bold text-pine-dark">
+                <Loader2 size={15} className="animate-spin" /> Writing your study material…
+              </p>
+              <ul className="mt-3 space-y-1.5">
+                {BUILD_STEPS.map((label, index) => (
+                  <li
+                    key={label}
+                    className={cn(
+                      "flex items-center gap-2 text-[0.7rem] leading-5",
+                      index < buildStep
+                        ? "text-pine-dark"
+                        : index === buildStep
+                          ? "font-semibold text-ink"
+                          : "text-ink-faint",
+                    )}
+                  >
+                    {index < buildStep ? (
+                      <Check size={13} className="shrink-0 text-pine" />
+                    ) : index === buildStep ? (
+                      <Loader2 size={13} className="shrink-0 animate-spin text-pine" />
+                    ) : (
+                      <span className="ml-[4px] size-1.5 shrink-0 rounded-full bg-line" />
+                    )}
+                    {label}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {built?.status === "failed" ? (
+            <div className="mt-5 rounded-2xl bg-danger-soft p-4">
+              <p className="text-xs font-bold text-danger">
+                That did not finish writing.
+              </p>
+              <p className="mt-1 text-[0.65rem] leading-5 text-ink-faint">
+                Nothing was lost. Press again and it will be written in one go.
+              </p>
+              <button
+                type="button"
+                onClick={build}
+                className="button-primary mt-3 w-full !min-h-[3.5rem] !text-sm"
+              >
+                <Wand2 size={17} /> Try again
+              </button>
             </div>
           ) : null}
 

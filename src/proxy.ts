@@ -11,6 +11,28 @@ const PROTECTED_PREFIXES = [
 
 const AUTH_PAGES = ["/login"];
 
+/**
+ * A dropped connection must never sign a learner out. Only a real answer from
+ * the auth service counts as "there is no session here".
+ */
+function isTransient(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { name?: string; status?: number; message?: string };
+  if (candidate.name === "AuthRetryableFetchError") return true;
+  if (typeof candidate.status === "number" && candidate.status >= 500) return true;
+  return /fetch failed|network|timed?\s*out|econnreset|etimedout/i.test(
+    candidate.message ?? "",
+  );
+}
+
+/** Carries any session refresh onto a redirect instead of dropping it. */
+function withSessionCookies(target: NextResponse, source: NextResponse) {
+  for (const cookie of source.cookies.getAll()) {
+    target.cookies.set(cookie);
+  }
+  return target;
+}
+
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -32,9 +54,12 @@ export async function proxy(request: NextRequest) {
       },
     });
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    let user: { id: string } | null = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const result = await supabase.auth.getUser();
+      user = result.data.user;
+      if (user || !isTransient(result.error)) break;
+    }
 
     const path = request.nextUrl.pathname;
     const isProtected = PROTECTED_PREFIXES.some(
@@ -44,11 +69,14 @@ export async function proxy(request: NextRequest) {
     if (!user && isProtected) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("next", path);
-      return NextResponse.redirect(loginUrl);
+      return withSessionCookies(NextResponse.redirect(loginUrl), response);
     }
 
     if (user && AUTH_PAGES.includes(path)) {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
+      return withSessionCookies(
+        NextResponse.redirect(new URL("/dashboard", request.url)),
+        response,
+      );
     }
   }
 

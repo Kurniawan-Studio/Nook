@@ -1,19 +1,40 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useEffect, useActionState, useRef, useState } from "react";
 import { ArrowRight, Check, Eye, EyeOff, Info, Loader2, UserRound } from "lucide-react";
 import { signInAction, signUpAction, type AuthActionState } from "@/lib/actions";
 import { PIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@/lib/identity";
 import { cn } from "@/lib/utils";
 
-export function AuthForm({ initialMode = "signin" }: { initialMode?: "signin" | "signup" }) {
+const SAVED_USERNAME_KEY = "nook.username";
+
+export function AuthForm({
+  initialMode = "signin",
+  next = "",
+}: {
+  initialMode?: "signin" | "signup";
+  next?: string;
+}) {
   const [mode, setMode] = useState<"signin" | "signup">(initialMode);
   const [showPin, setShowPin] = useState(false);
+  const usernameRef = useRef<HTMLInputElement>(null);
   const initialState: AuthActionState = {};
   const [signInState, signIn, signInPending] = useActionState(signInAction, initialState);
   const [signUpState, signUp, signUpPending] = useActionState(signUpAction, initialState);
   const state = mode === "signin" ? signInState : signUpState;
   const pending = mode === "signin" ? signInPending : signUpPending;
+
+  // Coming back only needs the PIN: the name is already filled in. Read after
+  // mount so the server and the browser render the same first frame.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(SAVED_USERNAME_KEY);
+      const field = usernameRef.current;
+      if (saved && field && !field.value) field.value = saved;
+    } catch {
+      // Storage can be unavailable; signing in still works without it.
+    }
+  }, []);
 
   return (
     <div className="surface-raised w-full max-w-md rounded-[1.7rem] p-6 sm:p-8">
@@ -46,11 +67,25 @@ export function AuthForm({ initialMode = "signin" }: { initialMode?: "signin" | 
         </p>
       </div>
 
-      <form action={mode === "signin" ? signIn : signUp} className="mt-7 space-y-4">
+      <form
+        action={mode === "signin" ? signIn : signUp}
+        onSubmit={(event) => {
+          const value = new FormData(event.currentTarget).get("username");
+          if (typeof value !== "string" || !value.trim()) return;
+          try {
+            window.localStorage.setItem(SAVED_USERNAME_KEY, value.trim());
+          } catch {
+            // Nothing to recover from: the name simply is not remembered.
+          }
+        }}
+        className="mt-7 space-y-4"
+      >
+        <input type="hidden" name="next" value={next} />
         <label className="block">
           <span className="mb-1.5 block text-xs font-bold text-ink">Your name</span>
           <span className="relative block">
             <input
+              ref={usernameRef}
               name="username"
               type="text"
               autoComplete="username"

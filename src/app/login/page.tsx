@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mode?: string }>;
+  searchParams: Promise<{ mode?: string; next?: string }>;
 }) {
   const params = await searchParams;
 
@@ -70,7 +70,10 @@ export default async function LoginPage({
           <Link href="/" className="button-ghost">Home <ArrowRight size={14} /></Link>
         </div>
         <div className="flex flex-1 items-center justify-center py-10">
-          <AuthForm initialMode={params.mode === "signup" ? "signup" : "signin"} />
+          <AuthForm
+            initialMode={params.mode === "signup" ? "signup" : "signin"}
+            next={params.next ?? ""}
+          />
         </div>
         <div className="mx-auto flex max-w-md flex-wrap justify-center gap-x-5 gap-y-2 text-[0.62rem] font-semibold text-ink-faint">
           <span className="inline-flex items-center gap-1.5"><Check size={11} className="text-pine" /> No credit card</span>

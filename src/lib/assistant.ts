@@ -35,12 +35,13 @@ function buildPrompt({
   return [
     "You are a calm, patient tutor helping one person understand a concept.",
     "Rules:",
-    "- Reply in at most three short sentences.",
+    "- Two or three short sentences, no more.",
+    "- Start with the explanation itself. No greeting, no 'sure', no restating the question, no closing encouragement.",
     "- Answer in the same language and the same script as the question.",
     "- Never switch to English or to any other language.",
     "- Never name or imply which option is correct.",
     "- Explain the idea behind the question, not the answer itself.",
-    "- Use plain words and no markdown.",
+    "- Plain words, no markdown, no lists.",
     topic ? `Topic: ${topic}` : "",
     `Question: ${question}`,
     options?.length ? `Answer choices (do not pick one): ${options.join(" | ")}` : "",
@@ -62,7 +63,7 @@ async function callModel(model: string, prompt: string) {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       // The budget has to cover the model's own reasoning, otherwise the
       // answer arrives cut in half.
-      generationConfig: { temperature: 0.4, maxOutputTokens: 1024 },
+      generationConfig: { temperature: 0.4, maxOutputTokens: 500 },
     }),
   });
 
