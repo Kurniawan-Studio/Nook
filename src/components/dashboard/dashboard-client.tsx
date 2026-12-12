@@ -7,17 +7,17 @@ import {
   BookOpen,
   CalendarDays,
   Check,
-  ChevronRight,
   Flame,
   Leaf,
   Lightbulb,
+  Lock,
   MoreHorizontal,
   RotateCcw,
   Sparkles,
   Target,
   TrendingUp,
 } from "lucide-react";
-import { MaterialNextStep, MaterialsPanel } from "@/components/material/materials-panel";
+import { MaterialsPanel } from "@/components/material/materials-panel";
 import { useApp } from "@/providers/app-provider";
 import { cn, formatRelativeDate } from "@/lib/utils";
 
@@ -50,10 +50,9 @@ export function DashboardClient() {
   const greeting = useSyncExternalStore(subscribeToNothing, readGreeting, () => "Welcome back");
   const firstName = preferences.displayName.split(" ")[0];
   const hasMaterials = materials.some((material) => material.status === "ready");
-
-  const readyTopics = dashboard.paths.flatMap((path) =>
-    path.skills.map((skill) => ({ path, skill })),
-  );
+  const nextMaterial = materials.find((material) => material.status === "ready");
+  const nextSkill =
+    nextMaterial?.skills.find((skill) => skill.mastery < 90) ?? nextMaterial?.skills[0];
 
   return (
     <div className="container-page py-8 sm:py-10 lg:py-12">
@@ -80,72 +79,43 @@ export function DashboardClient() {
         </div>
       </header>
 
-      <section className="mt-8">
-        <MaterialsPanel />
-      </section>
-
-      {hasMaterials ? <MaterialNextStep /> : null}
-
-      <section className="mt-5 grid gap-5 xl:grid-cols-[1.45fr_0.8fr]">
-        <article className="surface-raised relative overflow-hidden rounded-[1.7rem] p-6 sm:p-8">
+      <section className="mt-6 grid gap-5 xl:grid-cols-[1.45fr_0.8fr]">
+        <article className="surface-raised relative overflow-hidden rounded-[1.7rem] p-5 sm:p-8">
           <div className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-mint/55 blur-3xl" />
           <div className="pointer-events-none absolute bottom-0 right-10 h-32 w-48 dot-pattern opacity-35" />
           <div className="relative">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="eyebrow">Ready-made topics</span>
-              <Link href="/learn" className="button-ghost">
-                Browse all <ArrowRight size={14} />
-              </Link>
-            </div>
+            <p className="eyebrow">Next step</p>
 
-            {readyTopics.length ? (
+            {nextMaterial && nextSkill ? (
               <>
-                <h2 className="mt-4 text-balance font-display text-3xl font-medium sm:text-4xl">
-                  Or practise something we already prepared.
+                <h2 dir="auto" className="mt-3 break-words text-balance font-display text-3xl font-medium sm:text-4xl">
+                  {nextSkill.title}
                 </h2>
-                <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">
-                  Your own material always comes first. These are shared topics you can try at any
-                  time.
+                <p dir="auto" className="mt-2 break-words text-sm leading-6 text-ink-soft">
+                  From “{nextMaterial.title}” · {nextSkill.mastery}% understood so far.
                 </p>
-                <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
-                  {readyTopics.slice(0, 6).map(({ path, skill }) => (
-                    <Link
-                      key={skill.id}
-                      href={`/session/${skill.id}`}
-                      className="group flex items-center justify-between gap-3 rounded-2xl border border-line bg-paper px-4 py-3 transition-colors hover:border-sage hover:bg-mint-soft"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-xs font-bold text-ink group-hover:text-pine-dark">
-                          {skill.title}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[0.62rem] text-ink-faint">
-                          {path.shortTitle}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <span className="font-mono text-[0.62rem] font-bold text-ink-faint">
-                          {skill.mastery}%
-                        </span>
-                        <ChevronRight size={14} className="text-ink-faint" />
-                      </span>
-                    </Link>
-                  ))}
-                </div>
+                <Link href={`/material/${nextSkill.id}`} className="button-primary mt-6 !min-h-[3.25rem]">
+                  Continue this session <ArrowRight size={16} />
+                </Link>
               </>
             ) : (
               <>
-                <h2 className="mt-4 font-display text-3xl font-medium">
+                <h2 className="mt-3 text-balance font-display text-3xl font-medium sm:text-4xl">
                   Your first session starts with your material.
                 </h2>
                 <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">
-                  Add what you want to understand above. We will turn it into concepts and questions
-                  you can practise.
+                  Add what you want to understand. We will turn it into concepts and questions you
+                  can practise.
                 </p>
-                <Link href="/learn" className="button-secondary mt-6">
-                  <BookOpen size={15} /> Open my material
+                <Link href="/learn" className="button-primary mt-6 !min-h-[3.25rem]">
+                  <BookOpen size={16} /> Add my material
                 </Link>
               </>
             )}
+
+            <p className="mt-5 flex items-center gap-1.5 text-[0.65rem] text-ink-faint">
+              <Lock size={12} className="text-pine" /> Only you can see the material you add.
+            </p>
           </div>
         </article>
 
@@ -155,6 +125,10 @@ export function DashboardClient() {
           masteryDelta={masteryDelta}
           maxMinutes={maxMinutes}
         />
+      </section>
+
+      <section className="mt-5">
+        <MaterialsPanel />
       </section>
 
       <section className="mt-5 grid gap-5 lg:grid-cols-[1fr_0.64fr]">

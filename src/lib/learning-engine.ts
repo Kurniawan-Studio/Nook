@@ -31,6 +31,23 @@ export function stageForMastery(mastery: number): MasteryStage {
   return "new";
 }
 
+/**
+ * Normalises a typed answer so the same word is recognised in any script:
+ * full-width characters, accents, extra spaces and trailing punctuation do not
+ * decide whether the learner is right.
+ */
+function normalizeAnswer(value: string) {
+  return value
+    .normalize("NFKC")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s\u00a0\u2000-\u206f\u3000]+/g, " ")
+    .replace(/^[^\p{L}\p{N}]+/u, "")
+    .replace(/[^\p{L}\p{N}]+$/u, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function evaluateAnswer(challenge: Challenge, response: string | string[]) {
   if (challenge.type === "ordering") {
     const expected = challenge.correctOrder ?? [];
@@ -42,13 +59,18 @@ export function evaluateAnswer(challenge: Challenge, response: string | string[]
   }
 
   if (challenge.type === "short-answer") {
-    const normalized = (Array.isArray(response) ? response[0] ?? "" : response)
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, " ");
+    const typed = normalizeAnswer(Array.isArray(response) ? response[0] ?? "" : response);
+    if (!typed) return false;
+
     return (challenge.acceptedAnswers ?? []).some((answer) => {
-      const expected = answer.trim().toLowerCase();
-      return normalized === expected || normalized.includes(expected);
+      const expected = normalizeAnswer(answer);
+      if (!expected) return false;
+      if (typed === expected) return true;
+      // Whitespace is not the learner's mistake; punctuation is not either.
+      if (typed.replace(/\s/g, "") === expected.replace(/\s/g, "")) return true;
+      // A learner may answer in a slightly longer phrase. Only accept it when
+      // the expected wording is long enough to be meaningful on its own.
+      return expected.length >= 5 && typed.includes(expected);
     });
   }
 

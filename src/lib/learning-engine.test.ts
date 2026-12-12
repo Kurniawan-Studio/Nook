@@ -107,6 +107,23 @@ test("multiple choice accepts the correct option and rejects others", () => {
   assert.equal(evaluateAnswer(multipleChoice, "a"), false);
 });
 
+test("short answers are checked the same way in every script", () => {
+  const shortAnswer: Challenge = {
+    ...multipleChoice,
+    id: "ch-test-3",
+    type: "short-answer",
+    prompt: "What does the leaf absorb?",
+    acceptedAnswers: ["cahaya", "光", "свет"],
+  };
+
+  assert.equal(evaluateAnswer(shortAnswer, "Cahaya"), true);
+  assert.equal(evaluateAnswer(shortAnswer, "  cahaya  "), true);
+  assert.equal(evaluateAnswer(shortAnswer, "光。"), true);
+  assert.equal(evaluateAnswer(shortAnswer, "свет"), true);
+  assert.equal(evaluateAnswer(shortAnswer, "the leaf absorbs cahaya"), true);
+  assert.equal(evaluateAnswer(shortAnswer, "air"), false);
+});
+
 test("ordering answers must match exactly", () => {
   assert.ok(ordering.correctOrder);
   assert.equal(evaluateAnswer(ordering, ordering.correctOrder!), true);

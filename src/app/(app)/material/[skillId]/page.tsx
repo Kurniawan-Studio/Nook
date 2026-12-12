@@ -23,6 +23,7 @@ export default async function MaterialSessionPage({
     <MaterialSessionPlayer
       materialId={context.materialId}
       materialTitle={context.materialTitle}
+      materialBody={context.materialBody}
       skill={{
         id: context.skill.id,
         title: context.skill.title,

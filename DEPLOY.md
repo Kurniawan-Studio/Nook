@@ -25,11 +25,17 @@ Never commit `.env.local`; `.gitignore` already excludes it.
 SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... npm run db:apply
 ```
 
-The script is idempotent — running it twice is safe. It creates the content
-tables (`learning_paths`, `skills`, `challenges`, `achievements`), the per-user
-state tables, Row Level Security policies, the RPCs the app calls
+The script is idempotent — running it twice is safe. It creates the shared
+content tables (`learning_paths`, `skills`, `challenges`, `achievements`), the
+per-user state tables, Row Level Security policies, the RPCs the app calls
 (`nook_dashboard_stats`, `complete_learning_session`,
-`record_challenge_attempt`) and the seed catalog.
+`record_challenge_attempt`) and the milestones.
+
+**There is no bundled material.** The shared content tables stay empty on
+purpose: every topic a learner practises is built from material that learner
+added themselves. `supabase/migrations/002_no_system_material.sql` empties any
+catalogue that was added before, and `supabase/schema.sql` already ships
+without it.
 
 The learner-owned material tables (`learning_materials`, `material_skills`,
 `material_challenges`, `material_attempts`, `material_sessions`) and the
@@ -46,6 +52,15 @@ each one is safe to run on its own and safe to run twice:
 2. `supabase/migrations/001b_materials_access.sql` — per-learner access rules
 3. `supabase/migrations/001c_material_session.sql` — session commit
 4. `supabase/migrations/001d_dashboard_stats.sql` — dashboard totals
+
+### One more file to run on an existing database
+
+`supabase/migrations/003_material_corrections.sql` — paste it once into the SQL
+editor. It makes a wrong answer on learner-owned material count as a
+correction, so the "Useful corrections" number and the correction milestone
+stay truthful. It only replaces two functions, changes no data, and is safe to
+run twice.
+
 4. Open **Authentication → Providers → Email** and ensure it is enabled. Learners never see an email: the app maps a username + 6-digit PIN to an internal address, and the server key confirms accounts on the spot.
 5. Open **Authentication → URL Configuration**:
    - Site URL: `https://YOUR-VERCEL-APP.vercel.app`
@@ -54,6 +69,9 @@ each one is safe to run on its own and safe to run twice:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - Publishable key (formerly *anon public key*, `sb_publishable_…`) → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - Secret key (formerly *service role key*, `sb_secret_…`) → `SUPABASE_SERVICE_ROLE_KEY` (server only, never expose to the browser)
+
+Deleting an account also removes everything it owned, including its material.
+That is deliberate: a learner's notes never outlive their account.
 
 ## 3. Import into Vercel
 

@@ -12,12 +12,14 @@ import { useApp } from "@/providers/app-provider";
 export function MaterialSessionPlayer({
   materialId,
   materialTitle,
+  materialBody,
   skill,
   challenges,
   nextSkill,
 }: {
   materialId: string;
   materialTitle: string;
+  materialBody: string;
   skill: Skill;
   challenges: Challenge[];
   nextSkill: { id: string; title: string } | null;
@@ -29,6 +31,7 @@ export function MaterialSessionPlayer({
       skill={skill}
       challenges={challenges}
       contextLabel={materialTitle}
+      reference={{ title: materialTitle, body: materialBody }}
       backHref="/learn"
       backLabel="Back to my material"
       next={nextSkill ? { href: `/material/${nextSkill.id}`, title: nextSkill.title } : null}

@@ -11,12 +11,10 @@ import {
 } from "react";
 import { emptyDashboard } from "@/lib/empty-state";
 import { defaultPreferences } from "@/lib/preferences";
-import { updateMastery } from "@/lib/learning-engine";
 import type {
   DashboardData,
   LearningGoal,
   LearningMaterial,
-  SessionResult,
   UserPreferences,
 } from "@/lib/types";
 
@@ -28,7 +26,6 @@ type AppContextValue = {
   preferences: UserPreferences;
   setPreferences: (preferences: UserPreferences) => void;
   setGoal: (goal: LearningGoal) => void;
-  completeSession: (result: SessionResult) => void;
   refresh: () => Promise<void>;
 };
 
@@ -154,83 +151,6 @@ export function AppProvider({
     }));
   }, []);
 
-  const completeSession = useCallback((result: SessionResult) => {
-    setDashboard((current) => {
-      const paths = current.paths.map((path) => {
-        const skill = path.skills.find((item) => item.id === result.skillId);
-        if (!skill) return path;
-        const update = updateMastery(skill, result.attempts);
-        const skills = path.skills.map((item) =>
-          item.id === result.skillId
-            ? {
-                ...item,
-                mastery: update.nextMastery,
-                confidence: update.nextConfidence,
-                stage: update.stage,
-                attempts: item.attempts + result.attempts.length,
-                lastPracticed: new Date().toISOString(),
-              }
-            : item,
-        );
-        const averageMastery = Math.round(
-          skills.reduce((sum, item) => sum + item.mastery, 0) / skills.length,
-        );
-        return {
-          ...path,
-          skills,
-          mastery: averageMastery,
-          progress: Math.min(100, Math.round(averageMastery * 0.8)),
-        };
-      });
-
-      const path = paths.find((item) => item.id === result.pathId);
-      const skill = path?.skills.find((item) => item.id === result.skillId);
-      const event = {
-        id: `event-${Date.now()}`,
-        kind: "session" as const,
-        title: "Learning session completed",
-        detail: skill
-          ? `Your understanding of ${skill.shortTitle} became more reliable.`
-          : "You made meaningful progress.",
-        timestamp: new Date().toISOString(),
-        skillId: result.skillId,
-      };
-
-      const goals = current.goals.map((goal) => {
-        if (goal.unit === "minutes") {
-          const nextCurrent = goal.current + result.durationMinutes;
-          return {
-            ...goal,
-            current: nextCurrent,
-            completed: nextCurrent >= goal.target,
-          };
-        }
-        if (goal.unit === "sessions") {
-          const nextCurrent = goal.current + 1;
-          return { ...goal, current: nextCurrent, completed: nextCurrent >= goal.target };
-        }
-        return goal;
-      });
-
-      return {
-        ...current,
-        paths,
-        goals,
-        recentEvents: [event, ...current.recentEvents].slice(0, 8),
-        weeklyActivity: current.weeklyActivity.map((day, index) =>
-          index === current.weeklyActivity.length - 1
-            ? {
-                ...day,
-                minutes: day.minutes + result.durationMinutes,
-                masteryDelta: day.masteryDelta + Math.max(1, result.attempts.length),
-                sessions: day.sessions + 1,
-              }
-            : day,
-        ),
-      };
-    });
-  }, []);
-
   const value = useMemo(
     () => ({
       dashboard,
@@ -238,18 +158,9 @@ export function AppProvider({
       preferences,
       setPreferences,
       setGoal,
-      completeSession,
       refresh,
     }),
-    [
-      completeSession,
-      dashboard,
-      materials,
-      preferences,
-      refresh,
-      setGoal,
-      setPreferences,
-    ],
+    [dashboard, materials, preferences, refresh, setGoal, setPreferences],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -16,9 +16,11 @@
 --   6. app_private      internal helpers (not reachable from the API)
 --   7. RPCs             nook_dashboard_stats, complete_learning_session,
 --                       record_challenge_attempt
---   8. Seed content     mirrors the guided demo exactly
+--   8. No system material the shared content tables stay empty on purpose
 --
 -- Notes on design:
+--   * There is no bundled course, template or sample material. Every topic is
+--     built from a learner's own material and stays private to that learner.
 --   * Content tables (learning_paths, skills, challenges, achievements) are
 --     shared and read-only for learners. All learner state lives in separate
 --     per-user tables, so progress is never mixed between accounts.
@@ -964,260 +966,27 @@ grant  execute on function public.record_challenge_attempt(uuid, text, jsonb)
   to authenticated, service_role;
 
 
--- 8. Seed content -------------------------------------------------------------
--- Same slugs as src/lib/demo-data.ts, so the guided demo and the database
--- describe one identical course catalog.
-
-insert into public.learning_paths (
-  slug, title, description, category, icon, color, estimated_minutes, sort_order
-) values
-  ('statistics-data-thinking', 'Statistics & Data Thinking',
-   'Learn to question data, recognize bias, and make sound conclusions.',
-   'Data literacy', 'chart', 'forest', 18, 1),
-  ('cell-biology-foundations', 'Cell Biology Foundations',
-   'Understand how cells organize, communicate, and generate energy.',
-   'Natural science', 'atom', 'sage', 24, 2),
-  ('design-thinking', 'Design Thinking in Practice',
-   'Turn ambiguous human needs into testable ideas.',
-   'Human-centered design', 'layers', 'sand', 15, 3),
-  ('everyday-finance', 'Everyday Finance',
-   'Build a calm, practical relationship with money.',
-   'Personal finance', 'code', 'slate', 20, 4)
-on conflict (slug) do update
-  set title = excluded.title,
-      description = excluded.description,
-      category = excluded.category,
-      icon = excluded.icon,
-      color = excluded.color,
-      estimated_minutes = excluded.estimated_minutes,
-      sort_order = excluded.sort_order;
-
--- Phase 1: skill content (the prerequisite/next pointers are applied below).
-insert into public.skills (slug, path_slug, title, description, order_index) values
-  ('skill-data', 'statistics-data-thinking', 'Data & Distributions',
-   'Read distributions and choose meaningful summaries.', 1),
-  ('skill-probability', 'statistics-data-thinking', 'Probability Foundations',
-   'Reason with chance, events, and independence.', 2),
-  ('skill-sampling', 'statistics-data-thinking', 'Sampling & Bias',
-   'Recognize how selection methods shape evidence.', 3),
-  ('skill-inference', 'statistics-data-thinking', 'Inference & Uncertainty',
-   'Interpret estimates without overclaiming.', 4),
-  ('skill-regression', 'statistics-data-thinking', 'Regression Insights',
-   'See relationships, residuals, and limits.', 5),
-
-  ('cell-basics', 'cell-biology-foundations', 'What Makes a Cell Alive?',
-   'Connect cell structures to their functions.', 1),
-  ('cell-membranes', 'cell-biology-foundations', 'Membranes & Transport',
-   'Follow molecules across selectively permeable boundaries.', 2),
-  ('cell-energy', 'cell-biology-foundations', 'Cellular Energy',
-   'Compare photosynthesis and cellular respiration.', 3),
-  ('cell-cycle', 'cell-biology-foundations', 'The Cell Cycle',
-   'See how cells grow, copy, and divide.', 4),
-
-  ('design-empathy', 'design-thinking', 'Observe Before Solving',
-   'Separate assumptions from observed needs.', 1),
-  ('design-define', 'design-thinking', 'Frame the Right Problem',
-   'Write focused, human-centered problem statements.', 2),
-  ('design-ideate', 'design-thinking', 'Generate Without Judging',
-   'Use constraints to expand the solution space.', 3),
-  ('design-prototype', 'design-thinking', 'Test the Riskiest Assumption',
-   'Choose small experiments that teach you the most.', 4),
-
-  ('finance-cashflow', 'everyday-finance', 'See Your Cash Flow',
-   'Understand what comes in, goes out, and remains.', 1),
-  ('finance-buffer', 'everyday-finance', 'Build a Resilient Buffer',
-   'Choose a safety margin that fits real life.', 2),
-  ('finance-debt', 'everyday-finance', 'Understand Debt & Interest',
-   'Compare rates, terms, and the cost of borrowing.', 3),
-  ('finance-investing', 'everyday-finance', 'Start With Long-Term Investing',
-   'Connect risk, time, and diversification.', 4)
-on conflict (slug) do update
-  set path_slug = excluded.path_slug,
-      title = excluded.title,
-      description = excluded.description,
-      order_index = excluded.order_index;
-
--- Phase 2: the skill chain (each path loops back to its first skill).
-update public.skills s
-   set prerequisite_skill_slug = v.prereq_slug,
-       next_skill_slug = v.next_slug
-  from (values
-    ('skill-data',        null::text,         'skill-probability'),
-    ('skill-probability', 'skill-data',       'skill-sampling'),
-    ('skill-sampling',    'skill-probability','skill-inference'),
-    ('skill-inference',   'skill-sampling',   'skill-regression'),
-    ('skill-regression',  'skill-inference',  'skill-data'),
-
-    ('cell-basics',       null::text,         'cell-membranes'),
-    ('cell-membranes',    'cell-basics',      'cell-energy'),
-    ('cell-energy',       'cell-membranes',   'cell-cycle'),
-    ('cell-cycle',        'cell-energy',      'cell-basics'),
-
-    ('design-empathy',    null::text,         'design-define'),
-    ('design-define',     'design-empathy',   'design-ideate'),
-    ('design-ideate',     'design-define',    'design-prototype'),
-    ('design-prototype',  'design-ideate',    'design-empathy'),
-
-    ('finance-cashflow',  null::text,         'finance-buffer'),
-    ('finance-buffer',    'finance-cashflow', 'finance-debt'),
-    ('finance-debt',      'finance-buffer',   'finance-investing'),
-    ('finance-investing', 'finance-debt',     'finance-cashflow')
-  ) as v(slug, prereq_slug, next_slug)
- where s.slug = v.slug;
-
--- First position of each path; only set once so a learner's place is kept.
-update public.learning_paths p
-   set next_skill_slug = v.first_slug
-  from (values
-    ('statistics-data-thinking', 'skill-data'),
-    ('cell-biology-foundations', 'cell-basics'),
-    ('design-thinking',          'design-empathy'),
-    ('everyday-finance',         'finance-cashflow')
-  ) as v(slug, first_slug)
- where p.slug = v.slug
-   and p.next_skill_slug is null;
-
--- Challenge bank ---------------------------------------------------------------
-insert into public.challenges (
-  id, skill_slug, type, difficulty, eyebrow, prompt, context, options,
-  correct_option_id, accepted_answers, correct_order, explanation,
-  misconception, hint, estimated_minutes
-) values
-  ('ch-sampling-1', 'skill-sampling', 'multiple-choice', 1, 'Build the idea',
-   'A teacher wants every student in the school to have an equal chance of being selected for a survey. Which method is best?',
-   null,
-   '[{"id":"a","label":"Survey students who volunteer","detail":"People who volunteer may differ systematically."},{"id":"b","label":"Use a random number generator with the full student list","detail":"Every student has a known, equal chance."},{"id":"c","label":"Survey the first class that arrives","detail":"Arrival time may relate to the topic being studied."},{"id":"d","label":"Ask students to choose a friend","detail":"Friend networks introduce selection bias."}]'::jsonb,
-   'b', null, null,
-   'A random number generator applied to a complete list makes selection unpredictable and gives each student the same chance. The other methods let participation or convenience influence the sample.',
-   'A large sample is not automatically representative. The selection method still matters.',
-   'Look for the option where every person can be selected in the same way.', 2),
-
-  ('ch-sampling-2', 'skill-sampling', 'true-false', 2, 'Check your reasoning',
-   'Increasing the sample size will eliminate every kind of sampling bias.',
-   null,
-   '[{"id":"true","label":"True"},{"id":"false","label":"False"}]'::jsonb,
-   'false', null, null,
-   'A larger sample can reduce random sampling error, but it cannot repair a biased selection process. Bias and variability are different problems.',
-   'Sample size addresses precision; it does not automatically address bias.',
-   'Separate random error from systematic bias.', 2),
-
-  ('ch-sampling-3', 'skill-sampling', 'multiple-choice', 3, 'Apply the idea',
-   'A social media company surveys people who used the app after a redesign. Which concern is most important?',
-   'The redesign was announced only to existing users.',
-   '[{"id":"a","label":"Undercoverage bias","detail":"Only people who already used the app could respond."},{"id":"b","label":"Randomization error","detail":"The sample was not randomly selected."},{"id":"c","label":"Response variance","detail":"Individual answers may vary."},{"id":"d","label":"Cluster sampling","detail":"Respondents were not divided into groups."}]'::jsonb,
-   'a', null, null,
-   'People who never adopted the app are excluded entirely. That is undercoverage: parts of the target population have little or no chance of being sampled.',
-   'The core issue is not whether the sample size is large, but who cannot possibly enter it.',
-   'Ask who had no opportunity to be included in the sample.', 3),
-
-  ('ch-sampling-4', 'skill-sampling', 'ordering', 4, 'Mastery check',
-   'Put the sampling process in the order a careful researcher would complete it.',
-   null,
-   '[{"id":"sampling-frame","label":"Define the target population and sampling frame"},{"id":"method","label":"Choose a sampling method"},{"id":"collect","label":"Collect responses from selected participants"},{"id":"compare","label":"Compare the sample with the target population"},{"id":"report","label":"Report limitations and uncertainty"}]'::jsonb,
-   null, null, '{sampling-frame,method,collect,compare,report}',
-   'A defensible sample begins with a clear population and frame, then uses a transparent selection method. Checking representativeness and communicating limitations are part of the result—not optional extras.',
-   null,
-   'Start by defining who should be represented, not by collecting data.', 4),
-
-  ('ch-data-1', 'skill-data', 'multiple-choice', 1, 'Build the idea',
-   'Which dataset has the strongest evidence of a typical study time?',
-   null,
-   '[{"id":"a","label":"One student who studies 7 hours","detail":"A single observation cannot show a typical value."},{"id":"b","label":"The maximum study time recorded","detail":"The maximum is only one person’s experience."},{"id":"c","label":"The study times of 20 students in the same class","detail":"A group gives useful context for what is typical."},{"id":"d","label":"The minimum study time recorded","detail":"The minimum is only one person’s experience."}]'::jsonb,
-   'c', null, null,
-   'A distribution built from many comparable observations gives better evidence about what is typical than one extreme value.',
-   null,
-   'Look for the option that describes a distribution rather than one point.', 2),
-
-  ('ch-data-2', 'skill-data', 'multiple-choice', 2, 'Apply the idea',
-   'Five values are 2, 4, 4, 6, and 9. What does the median tell us?',
-   null,
-   '[{"id":"a","label":"The average of 2 and 9"},{"id":"b","label":"The middle value, 4"},{"id":"c","label":"The average value, 5"},{"id":"d","label":"The most common value, 4"}]'::jsonb,
-   'b', null, null,
-   'The median is the middle value after ordering. Here the third of five values is 4. The mean is 5, while the mode is also 4 but answers a different question.',
-   null,
-   'Count to the middle value—there are five observations.', 2),
-
-  ('ch-data-3', 'skill-data', 'short-answer', 3, 'Think it through',
-   'A dataset is strongly right-skewed. Which measure is usually the better summary of a typical value?',
-   null, null, null, '{median}', null,
-   'The median is generally more robust to the long upper tail in a right-skewed distribution, so it often better represents a typical observation.',
-   null,
-   'Choose the measure that is resistant to extreme values.', 2),
-
-  ('ch-probability-1', 'skill-probability', 'multiple-choice', 1, 'Build the idea',
-   'Two fair six-sided dice are rolled. What is the probability their sum is 7?',
-   null,
-   '[{"id":"a","label":"1/6"},{"id":"b","label":"1/12"},{"id":"c","label":"1/36"},{"id":"d","label":"1/3"}]'::jsonb,
-   'a', null, null,
-   'There are 36 equally likely ordered outcomes and 6 pairs sum to 7, so the probability is 6/36 = 1/6.',
-   null,
-   'Count the ordered pairs that sum to 7, then divide by all 36 pairs.', 3),
-
-  ('ch-probability-2', 'skill-probability', 'true-false', 2, 'Check your reasoning',
-   'Two events are independent when one event occurs, the probability of the other does not change.',
-   null,
-   '[{"id":"true","label":"True"},{"id":"false","label":"False"}]'::jsonb,
-   'true', null, null,
-   'That is the practical meaning of independence: knowing one event gives no new information about the probability of the other.',
-   null,
-   'Think about whether learning about one event updates the other.', 2),
-
-  ('ch-probability-3', 'skill-probability', 'multiple-choice', 3, 'Apply the idea',
-   'A fair coin is flipped three times. What is the probability of exactly two heads?',
-   null,
-   '[{"id":"a","label":"1/8"},{"id":"b","label":"3/8"},{"id":"c","label":"1/4"},{"id":"d","label":"1/2"}]'::jsonb,
-   'b', null, null,
-   'There are 8 equally likely sequences. Exactly two heads occurs in HHT, HTH, and THH: 3 out of 8.',
-   null,
-   'List all eight possible sequences and count the qualifying ones.', 4),
-
-  ('ch-inference-1', 'skill-inference', 'multiple-choice', 1, 'Build the idea',
-   'What does a 95% confidence interval estimate?',
-   null,
-   '[{"id":"a","label":"There is a 95% chance this fixed interval contains the true value","detail":"After the interval is calculated, its parameter value is fixed."},{"id":"b","label":"The method captures the true value in 95% of repeated samples","detail":"This is the long-run coverage interpretation."},{"id":"c","label":"95% of individual observations fall inside the interval"},{"id":"d","label":"The result has a 5% chance of being wrong"}]'::jsonb,
-   'b', null, null,
-   'A 95% confidence procedure is designed to capture the true parameter in about 95% of repeated samples. It does not assign a 95% probability to the fixed parameter after calculation.',
-   'Confidence is about the procedure’s repeated performance, not the chance of one fixed interval.',
-   'Imagine repeating the entire sampling and calculation many times.', 3),
-
-  ('ch-regression-1', 'skill-regression', 'multiple-choice', 1, 'Build the idea',
-   'In a regression model, what does a residual measure?',
-   null,
-   '[{"id":"a","label":"The difference between observed and predicted values"},{"id":"b","label":"The total amount of variation in the outcome"},{"id":"c","label":"The correlation between all variables"},{"id":"d","label":"The uncertainty of every prediction"}]'::jsonb,
-   'a', null, null,
-   'A residual is observed value minus predicted value. It shows the part of an observation the model did not capture.',
-   null,
-   'Compare the actual point with where the model placed it.', 2)
-on conflict (id) do update
-  set skill_slug = excluded.skill_slug,
-      type = excluded.type,
-      difficulty = excluded.difficulty,
-      eyebrow = excluded.eyebrow,
-      prompt = excluded.prompt,
-      context = excluded.context,
-      options = excluded.options,
-      correct_option_id = excluded.correct_option_id,
-      accepted_answers = excluded.accepted_answers,
-      correct_order = excluded.correct_order,
-      explanation = excluded.explanation,
-      misconception = excluded.misconception,
-      hint = excluded.hint,
-      estimated_minutes = excluded.estimated_minutes;
+-- 8. No system material --------------------------------------------------------
+-- There is no bundled course, template or sample material. Every topic in NOOK
+-- comes from a learner's own material, built at that moment. The shared content
+-- tables stay in place so nothing breaks; they simply stay empty.
 
 -- Achievements ----------------------------------------------------------------
+-- Milestones, not material. They describe what the learner earns on their own
+-- material, so their wording never points at a shared course.
 insert into public.achievements (slug, name, description, icon, tone, sort_order) values
   ('ach-first-concept', 'First root',
-   'Complete a session and explain one new concept.', 'seed', 'green', 1),
+   'Complete a session on your own material.', 'seed', 'green', 1),
   ('ach-correction', 'Curious mind',
    'Correct a misconception with a thoughtful explanation.', 'compass', 'white', 2),
   ('ach-streak-free', 'Steady rhythm',
    'Practice on five different days—without chasing a streak.', 'anchor', 'grey', 3),
   ('ach-independent', 'On your own',
-   'Reach independent understanding in three skills.', 'spark', 'green', 4),
+   'Reach independent understanding in three of your own concepts.', 'spark', 'green', 4),
   ('ach-depth', 'Deep thinker',
    'Complete five mastery-level challenges.', 'layers', 'white', 5),
   ('ach-path', 'Pathfinder',
-   'Master every skill in one learning path.', 'crown', 'grey', 6)
+   'Master every concept in one of your own materials.', 'crown', 'grey', 6)
 on conflict (slug) do update
   set name = excluded.name,
       description = excluded.description,
@@ -1411,6 +1180,7 @@ declare
   v_prev_stage   text;
   v_next_stage   text;
   v_delta        integer;
+  v_wrong        integer;
 begin
   if v_uid is null then
     raise exception 'Sign in required.' using errcode = '28000';
@@ -1533,6 +1303,13 @@ begin
   v_next_stage := app_private.stage_for_mastery(v_mastery);
   v_delta      := v_mastery::integer - v_previous::integer;
 
+  -- A wrong answer is worth recording: it is the correction the learner sees.
+  select count(*) into v_wrong
+    from public.material_attempts a
+   where a.user_id = v_uid
+     and a.session_id = p_session_id
+     and not a.is_correct;
+
   if v_count > 0 then
     update public.material_skills
        set mastery           = v_mastery,
@@ -1575,6 +1352,26 @@ begin
       || ' became more reliable.',
     null
   );
+
+  if v_wrong > 0 then
+    insert into public.activity_events (user_id, kind, title, detail, skill_slug)
+    values (
+      v_uid,
+      'correction',
+      'A misconception surfaced',
+      case
+        when v_wrong = 1 then 'One answer in '
+        else v_wrong || ' answers in '
+      end
+        || coalesce(nullif(v_skill_title, ''), 'this idea')
+        || case
+             when v_wrong = 1 then ' was worth revisiting.'
+             else ' were worth revisiting.'
+           end
+        || ' That is what practice is for.',
+      null
+    );
+  end if;
 
   if v_next_stage <> v_prev_stage then
     insert into public.activity_events (user_id, kind, title, detail, skill_slug)
@@ -1735,7 +1532,9 @@ as $$
       (select count(distinct s.created_at::date)
          from all_sessions s where s.user_id = me.uid)              as active_days,
       (select count(*) from public.learning_attempts a
-         where a.user_id = me.uid and a.corrected)                 as corrections,
+         where a.user_id = me.uid and a.corrected)
+      + (select count(*) from public.material_attempts a
+         where a.user_id = me.uid and not a.is_correct)            as corrections,
       (select count(*) from public.learning_attempts a
          where a.user_id = me.uid and a.is_correct and a.difficulty = 4)
       + (select count(*) from public.material_attempts a

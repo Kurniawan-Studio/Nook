@@ -28,7 +28,6 @@ export const EMPTY_PERSONAL_BEST = {
  * Everything on screen must be earned by the learner themselves.
  */
 export const emptyDashboard: DashboardData = {
-  paths: [],
   goals: [],
   achievements: [],
   weeklyActivity: emptyWeek(),

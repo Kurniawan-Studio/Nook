@@ -29,7 +29,8 @@ const navigation = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { preferences } = useApp();
-  const isSession = pathname.startsWith("/session");
+  // A session takes over the screen: no navigation competes with the question.
+  const isSession = pathname.startsWith("/material/") || pathname.startsWith("/session");
 
   if (isSession) return <>{children}</>;
 

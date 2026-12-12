@@ -1,39 +1,39 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookOpen, ChevronRight, Clock3, FileText, Sparkles } from "lucide-react";
+import { ArrowRight, BookPlus, Clock3, FileText, Sparkles } from "lucide-react";
 import { MasteryPill } from "@/components/mastery-pill";
-import { MaterialComposer } from "@/components/material/material-composer";
 import { MaterialRetryButton, materialNeedsRetry } from "@/components/material/material-retry-button";
 import { useApp } from "@/providers/app-provider";
 import { cn } from "@/lib/utils";
 
+/**
+ * The learner's own material: one row per piece of material they brought,
+ * with the next concept to practise.
+ */
 export function MaterialsPanel() {
   const { materials } = useApp();
   const ready = materials.filter((material) => material.status === "ready");
 
   return (
-    <section className="surface-raised rounded-[1.7rem] p-6 sm:p-8">
+    <section className="surface-raised rounded-[1.7rem] p-5 sm:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <p className="eyebrow">Your own material</p>
-          <h2 className="mt-1.5 font-display text-3xl font-semibold">What do you want to learn?</h2>
+          <h2 className="mt-1.5 font-display text-2xl font-semibold sm:text-3xl">
+            What do you want to learn?
+          </h2>
           <p className="mt-2 max-w-xl text-sm leading-6 text-ink-soft">
-            Bring your own notes or article. We turn it into concepts and questions so you can test what
-            you really understood.
+            Every topic here comes from something you brought yourself.
           </p>
         </div>
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-mint text-pine">
-          <FileText size={20} />
-        </span>
-      </div>
-
-      <div className="mt-6">
-        <MaterialComposer />
+        <Link href="/learn" className="button-secondary !min-h-10 !text-xs sm:!text-sm">
+          <BookPlus size={15} /> Add material
+        </Link>
       </div>
 
       {materials.length > 0 ? (
-        <div className="mt-8 space-y-3 border-t border-line pt-6">
+        <div className="mt-6 space-y-3 border-t border-line pt-5">
           {materials.map((material) => {
             const nextSkill =
               material.skills.find((skill) => skill.mastery < 50) ?? material.skills[0];
@@ -50,20 +50,27 @@ export function MaterialsPanel() {
                 className="rounded-2xl border border-line bg-paper p-4 sm:p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="truncate text-sm font-bold text-ink">{material.title}</h3>
-                      {material.status === "ready" ? (
-                        <MasteryPill stage={average > 0 ? "learning" : "new"} />
-                      ) : null}
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-mint text-pine">
+                      <FileText size={16} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 dir="auto" className="truncate text-sm font-bold text-ink">
+                          {material.title}
+                        </h3>
+                        {material.status === "ready" ? (
+                          <MasteryPill stage={average > 0 ? "learning" : "new"} />
+                        ) : null}
+                      </div>
+                      <p className="mt-1 text-[0.68rem] text-ink-faint">
+                        {material.status === "ready"
+                          ? `${material.skills.length} concepts · ${average}% understood`
+                          : material.status === "failed"
+                            ? material.note ?? "Questions could not be built yet."
+                            : "Building your questions…"}
+                      </p>
                     </div>
-                    <p className="mt-1 text-[0.68rem] text-ink-faint">
-                      {material.status === "ready"
-                        ? `${material.skills.length} concepts · ${average}% understood`
-                        : material.status === "failed"
-                          ? material.note ?? "Questions could not be built yet."
-                          : "Building your questions…"}
-                    </p>
                   </div>
                   {material.status === "ready" && nextSkill ? (
                     <Link href={`/material/${nextSkill.id}`} className="button-secondary !min-h-9 !text-xs">
@@ -81,9 +88,11 @@ export function MaterialsPanel() {
                       <Link
                         key={skill.id}
                         href={`/material/${skill.id}`}
-                        className="inline-flex items-center gap-2 rounded-xl border border-line bg-canvas/70 px-3 py-2 text-[0.68rem] font-bold text-ink-soft transition-colors hover:border-sage hover:text-pine"
+                        className="inline-flex max-w-full items-center gap-2 rounded-xl border border-line bg-canvas/70 px-3 py-2 text-[0.68rem] font-bold text-ink-soft transition-colors hover:border-sage hover:text-pine"
                       >
-                        {skill.title}
+                        <span dir="auto" className="truncate">
+                          {skill.title}
+                        </span>
                         <span
                           className={cn(
                             "font-mono text-[0.6rem]",
@@ -101,9 +110,16 @@ export function MaterialsPanel() {
           })}
         </div>
       ) : (
-        <p className="mt-6 flex items-center gap-2 text-xs text-ink-faint">
-          <BookOpen size={14} /> Nothing here yet. Add your first material to begin.
-        </p>
+        <div className="mt-6 rounded-2xl border border-dashed border-line-strong px-4 py-8 text-center">
+          <p className="text-sm font-bold text-ink">Nothing here yet</p>
+          <p className="mx-auto mt-1.5 max-w-sm text-xs leading-5 text-ink-faint">
+            Add the notes, article or summary you want to understand. It becomes concepts and
+            questions you can practise.
+          </p>
+          <Link href="/learn" className="button-secondary mt-4 !min-h-10 !text-xs">
+            <BookPlus size={14} /> Add my first material
+          </Link>
+        </div>
       )}
 
       {ready.length > 0 ? (
@@ -130,10 +146,16 @@ export function MaterialNextStep() {
         <span className="flex items-center gap-1.5 text-[0.62rem] font-bold uppercase tracking-[0.1em] text-pine">
           <Clock3 size={12} /> Continue where you stopped
         </span>
-        <span className="mt-1 block truncate text-sm font-bold text-ink">{skill.title}</span>
-        <span className="mt-0.5 block truncate text-[0.68rem] text-ink-faint">{material.title}</span>
+        <span dir="auto" className="mt-1 block truncate text-sm font-bold text-ink">
+          {skill.title}
+        </span>
+        <span dir="auto" className="mt-0.5 block truncate text-[0.68rem] text-ink-faint">
+          {material.title}
+        </span>
       </span>
-      <ChevronRight size={16} className="shrink-0 text-pine" />
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-pine text-white">
+        <ArrowRight size={16} />
+      </span>
     </Link>
   );
 }

@@ -67,6 +67,20 @@ export type LearningPath = {
   skills: Skill[];
 };
 
+/**
+ * Kept for the shape of a finished session. Sessions now only ever run on a
+ * learner's own material.
+ */
+export type SessionResult = {
+  sessionId: string;
+  materialId: string;
+  skillId: string;
+  durationMinutes: number;
+  attempts: AttemptResult[];
+  reflection?: string;
+  mood?: "easy" | "right" | "stretched";
+};
+
 export type AttemptResult = {
   challengeId: string;
   skillId: string;
@@ -76,16 +90,6 @@ export type AttemptResult = {
   timeSpentSeconds: number;
   hintsUsed: number;
   confidenceBeforeAnswer?: number;
-};
-
-export type SessionResult = {
-  sessionId: string;
-  pathId: string;
-  skillId: string;
-  durationMinutes: number;
-  attempts: AttemptResult[];
-  reflection?: string;
-  mood?: "easy" | "right" | "stretched";
 };
 
 export type LearningGoal = {
@@ -167,12 +171,12 @@ export type LearningMaterial = {
 export type MaterialSkillContext = {
   materialId: string;
   materialTitle: string;
+  materialBody: string;
   skill: MaterialSkill;
   nextSkill: { id: string; title: string } | null;
 };
 
 export type DashboardData = {
-  paths: LearningPath[];
   goals: LearningGoal[];
   achievements: Achievement[];
   weeklyActivity: WeeklyActivity[];

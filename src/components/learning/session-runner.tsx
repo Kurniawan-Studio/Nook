@@ -25,6 +25,7 @@ import { ChallengeCard } from "@/components/learning/challenge-card";
 import { FeedbackPanel } from "@/components/learning/feedback-panel";
 import { MasteryPill } from "@/components/mastery-pill";
 import { ProgressRing } from "@/components/progress-ring";
+import { MaterialReference } from "@/components/material/material-reference";
 import {
   chooseChallenge,
   evaluateAnswer,
@@ -45,20 +46,6 @@ import { cn, clamp } from "@/lib/utils";
 type Phase = "intro" | "question" | "feedback" | "break" | "complete";
 
 /** Placeholder only: it is never shown, it just keeps the state shape valid. */
-export const EMPTY_SKILL: Skill = {
-  id: "",
-  title: "",
-  shortTitle: "",
-  description: "",
-  mastery: 0,
-  confidence: 0,
-  stage: "new",
-  attempts: 0,
-  lastPracticed: "",
-  prerequisites: [],
-};
-
-/** Placeholder only: shown when a topic has no questions yet. */
 const PLACEHOLDER_CHALLENGE: Challenge = {
   id: "pending",
   skillId: "",
@@ -86,6 +73,8 @@ export type SessionRunnerProps = {
   challenges: Challenge[];
   /** Shown above the skill title, e.g. the material or path it belongs to. */
   contextLabel: string;
+  /** The learner's own material, kept one tap away while they answer. */
+  reference?: { title: string; body: string } | null;
   /** Where the learner goes when they want something else. */
   backHref: string;
   backLabel: string;
@@ -125,13 +114,13 @@ function playCompletionTone(enabled: boolean) {
 
 /**
  * The session itself. It knows nothing about where the questions came from:
- * a learner's own material and the shared catalogue run through exactly the
- * same evidence engine.
+ * a learner's own material runs through the same evidence engine every time.
  */
 export function SessionRunner({
   skill,
   challenges,
   contextLabel,
+  reference,
   backHref,
   backLabel,
   next,
@@ -336,26 +325,36 @@ export function SessionRunner({
               <span className="eyebrow">Focused session</span>
               <MasteryPill stage={skill.stage} />
             </div>
-            <p className="mt-8 text-xs font-semibold text-ink-faint">
+            <p dir="auto" className="mt-8 break-words text-xs font-semibold text-ink-faint">
               {contextLabel} <span className="mx-2">·</span> {skill.shortTitle}
             </p>
-            <h1 className="mt-3 max-w-3xl text-balance font-display text-[clamp(2.7rem,7vw,5.4rem)] font-medium leading-[0.97]">
+            <h1
+              dir="auto"
+              className="mt-3 max-w-3xl break-words text-balance font-display text-[clamp(2.2rem,6.5vw,5.4rem)] font-medium leading-[0.97]"
+            >
               {skill.title}
             </h1>
-            <p className="mt-6 max-w-xl text-pretty text-base leading-7 text-ink-soft sm:text-lg">
+            <p
+              dir="auto"
+              className="mt-6 max-w-xl break-words text-pretty text-base leading-7 text-ink-soft sm:text-lg"
+            >
               {skill.description} We’ll meet you at the right level, with one clear idea at a time.
             </p>
 
-            <div className="mt-9 grid gap-3 sm:grid-cols-3">
+            <div className="mt-9 grid gap-2.5 sm:grid-cols-3 sm:gap-3">
               {[
                 { icon: Target, label: "Session objective", value: `Build reliable ${skill.shortTitle.toLowerCase()} understanding` },
                 { icon: Timer, label: "Your chosen length", value: `${preferences.sessionLength} minutes` },
                 { icon: Brain, label: "Challenge level", value: preferences.difficultyMode === "adaptive" ? "Adapts to your evidence" : preferences.difficultyMode === "gentle" ? "Gentle and encouraging" : "A little more stretch" },
               ].map((item) => (
-                <div key={item.label} className="rounded-2xl border border-line bg-paper p-4">
+                <div key={item.label} className="rounded-2xl border border-line bg-paper p-3.5 sm:p-4">
                   <item.icon size={15} className="text-pine" />
-                  <p className="mt-3 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-ink-faint">{item.label}</p>
-                  <p className="mt-1.5 text-xs font-bold leading-5 text-ink">{item.value}</p>
+                  <p className="mt-2.5 text-[0.6rem] font-bold uppercase tracking-[0.1em] text-ink-faint sm:mt-3">
+                    {item.label}
+                  </p>
+                  <p dir="auto" className="mt-1.5 break-words text-xs font-bold leading-5 text-ink">
+                    {item.value}
+                  </p>
                 </div>
               ))}
             </div>
@@ -447,7 +446,7 @@ export function SessionRunner({
               <Check size={28} />
             </span>
             <p className="eyebrow mt-7">Session complete</p>
-            <h1 className="mt-3 text-balance font-display text-4xl font-medium sm:text-6xl">
+            <h1 className="mt-3 text-balance font-display text-3xl font-medium sm:text-6xl">
               You understand more than before.
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-ink-soft">
@@ -455,14 +454,16 @@ export function SessionRunner({
             </p>
           </div>
 
-          <div className="surface mt-9 rounded-[1.7rem] p-6 sm:p-8">
-            <div className="grid gap-8 sm:grid-cols-[auto_1fr] sm:items-center">
+          <div className="surface mt-7 rounded-[1.7rem] p-4 sm:mt-9 sm:p-8">
+            <div className="grid gap-6 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-8">
               <div className="flex justify-center">
-                <ProgressRing value={score} size={124} stroke={8} sublabel="session insight" />
+                <ProgressRing value={score} size={112} stroke={8} sublabel="session insight" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <h2 className="font-display text-3xl font-semibold">{skill.title}</h2>
+                  <h2 dir="auto" className="break-words font-display text-2xl font-semibold sm:text-3xl">
+                    {skill.title}
+                  </h2>
                   <MasteryPill stage={masteryPreview.stage} />
                 </div>
                 <p className="mt-2 text-sm leading-6 text-ink-soft">{masteryPreview.feedback}</p>
@@ -482,9 +483,9 @@ export function SessionRunner({
               </div>
             </div>
 
-            <div className="mt-7 flex items-center gap-3 rounded-2xl border border-pine/12 bg-mint-soft p-4">
+            <div className="mt-6 flex items-start gap-3 rounded-2xl border border-pine/12 bg-mint-soft p-3.5 sm:mt-7 sm:p-4">
               <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-mint text-pine"><Sparkles size={16} /></span>
-              <div className="flex-1">
+              <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-pine-dark">
                   {stageChanged ? `A new stage: ${masteryPreview.stage}` : masteryPreview.stage === "new" ? "A foundation established" : "Understanding strengthened"}
                 </p>
@@ -495,13 +496,13 @@ export function SessionRunner({
               </div>
             </div>
 
-            <div className="mt-7 border-t border-line pt-6">
+            <div className="mt-6 border-t border-line pt-5 sm:mt-7 sm:pt-6">
               <label htmlFor="reflection" className="text-xs font-bold text-ink">What clicked for you?</label>
               <textarea
                 id="reflection"
                 value={reflection}
                 onChange={(event) => setReflection(event.target.value)}
-                className="input-control mt-2 min-h-24 resize-none"
+                className="input-control mt-2 min-h-20 resize-none sm:min-h-24"
                 placeholder="Optional: a sentence is enough."
               />
               <p className="mt-2 text-[0.62rem] text-ink-faint">A brief reflection helps NOOK choose better follow-up ideas.</p>
@@ -534,7 +535,7 @@ export function SessionRunner({
               <p className="mt-5 rounded-xl bg-warning-soft px-4 py-3 text-xs text-warning">{saveError}</p>
             )}
 
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-6 flex flex-col gap-2.5 sm:mt-7 sm:flex-row">
               <button type="button" onClick={finishSession} disabled={saving} className="button-primary flex-1 !min-h-[3.25rem]">
                 {saving ? "Saving progress…" : <><Save size={16} /> Save & finish</>}
               </button>
@@ -575,7 +576,9 @@ export function SessionRunner({
       paused={paused}
       onTogglePause={() => setPaused((value) => !value)}
     >
-      <div className="mx-auto flex min-h-[calc(100vh-6.5rem)] w-full max-w-4xl flex-col justify-center py-10 sm:py-14">
+      <div className="mx-auto flex min-h-[calc(100vh-6.5rem)] w-full max-w-4xl flex-col justify-start py-5 sm:justify-center sm:py-14">
+        {reference ? <MaterialReference title={reference.title} body={reference.body} /> : null}
+
         <ChallengeCard
           challenge={challenge}
           response={response}
@@ -585,19 +588,28 @@ export function SessionRunner({
           topic={skill.title}
         />
 
-        <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <button
-            type="button"
-            onClick={() => void saveAndNavigate("/dashboard")}
-            disabled={saving}
-            className="button-ghost"
-          >
-            <X size={14} /> Save and leave
-          </button>
-          <button type="button" onClick={submitAnswer} disabled={!canSubmit()} className="button-primary !min-h-[3.25rem] sm:min-w-52">
-            Check my understanding <ArrowRight size={16} />
-          </button>
+        {/* On a phone the action stays in reach at the bottom of the screen. */}
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas/95 px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:static sm:mt-7 sm:flex sm:items-center sm:justify-between sm:border-0 sm:bg-transparent sm:px-0 sm:pb-0 sm:pt-0 sm:backdrop-blur-none">
+          <div className="mx-auto flex w-full max-w-4xl flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <button
+              type="button"
+              onClick={() => void saveAndNavigate("/dashboard")}
+              disabled={saving}
+              className="button-ghost"
+            >
+              <X size={14} /> Save and leave
+            </button>
+            <button
+              type="button"
+              onClick={submitAnswer}
+              disabled={!canSubmit()}
+              className="button-primary !min-h-[3.25rem] sm:min-w-52"
+            >
+              Check my understanding <ArrowRight size={16} />
+            </button>
+          </div>
         </div>
+        <div className="h-20 sm:hidden" aria-hidden="true" />
       </div>
     </SessionFrame>
   );

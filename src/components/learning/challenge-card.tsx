@@ -39,26 +39,26 @@ export function ChallengeCard({
 
   return (
     <div className="w-full">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="eyebrow">{challenge.eyebrow}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        {challenge.eyebrow ? <p className="eyebrow">{challenge.eyebrow}</p> : <span />}
         <span className="rounded-full border border-line bg-canvas px-3 py-1 text-[0.65rem] font-bold text-ink-faint">
           {DIFFICULTY_LABELS[challenge.difficulty]}
         </span>
       </div>
 
       {challenge.context && (
-        <div className="mt-6 rounded-2xl border border-line bg-canvas/70 px-4 py-3 text-xs leading-5 text-ink-soft">
+        <div dir="auto" className="mt-5 rounded-2xl border border-line bg-canvas/70 px-4 py-3 text-xs leading-5 text-ink-soft">
           {challenge.context}
         </div>
       )}
 
-      <h1 className="mt-6 text-balance font-display text-[clamp(1.7rem,4vw,2.65rem)] font-medium leading-[1.12] text-ink">
+      <h1 dir="auto" className="mt-5 break-words text-balance font-display text-[clamp(1.55rem,5.2vw,2.65rem)] font-medium leading-[1.15] text-ink sm:mt-6">
         {challenge.prompt}
       </h1>
 
-      <div className="mt-8">
+      <div className="mt-6 sm:mt-8">
         {(challenge.type === "multiple-choice" || challenge.type === "true-false") && (
-          <div className="grid gap-3" role="radiogroup" aria-label="Answer choices">
+          <div className="grid gap-2.5 sm:gap-3" role="radiogroup" aria-label="Answer choices">
             {challenge.options?.map((option, index) => {
               const isSelected = selected === option.id;
               const isCorrectAnswer = result && option.id === challenge.correctOptionId;
@@ -72,7 +72,7 @@ export function ChallengeCard({
                   disabled={result}
                   onClick={() => onChange(option.id)}
                   className={cn(
-                    "group flex w-full items-start gap-3 rounded-2xl border bg-paper p-4 text-left transition-all sm:p-5",
+                    "group flex w-full items-start gap-3 rounded-2xl border bg-paper p-3.5 text-left transition-all sm:p-5",
                     !result && "hover:-translate-y-0.5 hover:border-sage hover:shadow-soft",
                     isSelected && !result && "border-pine bg-mint-soft shadow-[0_0_0_1px_rgba(23,107,80,0.12)]",
                     isCorrectAnswer && "border-success bg-success-soft",
@@ -91,9 +91,13 @@ export function ChallengeCard({
                   >
                     {String.fromCharCode(65 + index)}
                   </span>
-                  <span className="pt-0.5">
-                    <span className="block text-sm font-bold leading-5 text-ink">{option.label}</span>
-                    {option.detail && <span className="mt-1 block text-xs leading-5 text-ink-faint">{option.detail}</span>}
+                  <span dir="auto" className="min-w-0 pt-0.5">
+                    <span className="block break-words text-sm font-bold leading-5 text-ink">{option.label}</span>
+                    {option.detail && (
+                      <span dir="auto" className="mt-1 block break-words text-xs leading-5 text-ink-faint">
+                        {option.detail}
+                      </span>
+                    )}
                   </span>
                 </button>
               );
@@ -102,7 +106,7 @@ export function ChallengeCard({
         )}
 
         {challenge.type === "ordering" && (
-          <div className="space-y-2.5" aria-label="Ordered answer choices">
+          <div className="space-y-2" aria-label="Ordered answer choices">
             {(Array.isArray(response) ? response : []).map((id, index) => {
               const option = challenge.options?.find((item) => item.id === id);
               if (!option) return null;
@@ -112,14 +116,16 @@ export function ChallengeCard({
                 <div
                   key={id}
                   className={cn(
-                    "flex items-center gap-3 rounded-2xl border bg-paper p-3.5",
+                    "flex items-center gap-2.5 rounded-2xl border bg-paper p-3 sm:gap-3 sm:p-3.5",
                     isCorrectAnswer && "border-success bg-success-soft",
                     hasWrongOrder && "border-danger/50 bg-danger-soft",
                   )}
                 >
-                  <GripVertical size={16} className="shrink-0 text-ink-faint" />
+                  <GripVertical size={15} className="hidden shrink-0 text-ink-faint sm:block" />
                   <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-canvas text-[0.68rem] font-bold text-ink-soft">{index + 1}</span>
-                  <span className="min-w-0 flex-1 text-xs font-semibold leading-5 text-ink">{option.label}</span>
+                  <span dir="auto" className="min-w-0 flex-1 break-words text-xs font-semibold leading-5 text-ink">
+                    {option.label}
+                  </span>
                   {!result && (
                     <span className="flex shrink-0 gap-1">
                       <button type="button" onClick={() => moveOrdering(id, -1)} disabled={index === 0} className="grid size-8 place-items-center rounded-lg border border-line text-ink-faint hover:bg-mint-soft hover:text-pine disabled:opacity-30" aria-label={`Move ${option.label} up`}>
@@ -147,15 +153,16 @@ export function ChallengeCard({
               className="input-control !text-base"
               placeholder="Type what you understand…"
               autoComplete="off"
+              dir="auto"
             />
             <p className="mt-2 text-[0.68rem] text-ink-faint">A short phrase is enough. Precision matters more than length.</p>
           </div>
         )}
       </div>
 
-      <div className="mt-6 min-h-11">
+      <div className="mt-5 min-h-11 sm:mt-6">
         {!hintVisible ? (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <button type="button" onClick={onRevealHint} className="button-ghost !px-1 text-ink-faint hover:!bg-transparent hover:!text-pine">
               <Lightbulb size={14} /> Need a small hint?
             </button>
@@ -169,7 +176,7 @@ export function ChallengeCard({
         ) : (
           <div className="animate-rise flex gap-3 rounded-2xl border border-sand bg-warm-white px-4 py-3">
             <Lightbulb size={16} className="mt-0.5 shrink-0 text-[#8a6b2f]" />
-            <p className="text-xs leading-5 text-ink-soft">{challenge.hint}</p>
+            <p dir="auto" className="break-words text-xs leading-5 text-ink-soft">{challenge.hint}</p>
           </div>
         )}
       </div>

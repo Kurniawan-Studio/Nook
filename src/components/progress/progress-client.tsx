@@ -23,7 +23,6 @@ import {
   UsersRound,
 } from "lucide-react";
 import { MasteryPill } from "@/components/mastery-pill";
-import { PathIcon } from "@/components/path-icon";
 import { MasteryChart } from "@/components/progress/mastery-chart";
 import { stageForMastery } from "@/lib/learning-engine";
 import { useApp } from "@/providers/app-provider";
@@ -40,11 +39,10 @@ const achievementIcons = {
 
 export function ProgressClient() {
   const { dashboard, materials } = useApp();
-  const allSkills = dashboard.paths.flatMap((path) => path.skills.map((skill) => ({ ...skill, path })));
   const materialSkills = materials.flatMap((material) =>
     material.skills.map((skill) => ({ ...skill, material })),
   );
-  const tracked = [...materialSkills, ...allSkills];
+  const tracked = materialSkills;
   const averageMastery = tracked.length
     ? Math.round(tracked.reduce((sum, skill) => sum + skill.mastery, 0) / tracked.length)
     : 0;
@@ -53,17 +51,9 @@ export function ProgressClient() {
   const correctionCount = dashboard.recentEvents.filter((event) => event.kind === "correction").length;
   const earnedCount = dashboard.achievements.filter((achievement) => achievement.earned).length;
 
-  const nextMaterialSkill = materialSkills.find((skill) => skill.mastery < 90);
-  const nextCatalogueSkill =
-    dashboard.paths
-      .flatMap((path) => path.skills)
-      .find((skill) => skill.id === dashboard.paths[0]?.nextSkillId) ?? allSkills[0];
-  const nextHref = nextMaterialSkill
-    ? `/material/${nextMaterialSkill.id}`
-    : nextCatalogueSkill
-      ? `/session/${nextCatalogueSkill.id}`
-      : null;
-  const nextLabel = nextMaterialSkill ? nextMaterialSkill.title : nextCatalogueSkill?.title;
+  const nextSkill = materialSkills.find((skill) => skill.mastery < 90);
+  const nextHref = nextSkill ? `/material/${nextSkill.id}` : null;
+  const nextLabel = nextSkill?.title;
 
   return (
     <div className="container-page py-8 sm:py-10 lg:py-12">
@@ -200,34 +190,11 @@ export function ProgressClient() {
                 </div>
               ))}
 
-            {dashboard.paths.map((path) => (
-              <div key={path.id}>
-                <div className="flex items-center gap-3">
-                  <span className="grid size-8 place-items-center rounded-lg border border-line bg-canvas text-pine"><PathIcon name={path.icon} size={14} /></span>
-                  <div className="flex-1">
-                    <p className="text-xs font-bold text-ink">{path.shortTitle}</p>
-                    <p className="text-[0.6rem] text-ink-faint">Ready-made topic</p>
-                  </div>
-                  <p className="font-mono text-[0.62rem] font-bold text-ink-faint">{path.mastery}% avg.</p>
-                </div>
-                <div className="mt-3 space-y-2.5">
-                  {path.skills.map((skill) => (
-                    <Link key={skill.id} href={`/session/${skill.id}`} className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-xl px-3 py-2.5 transition-colors hover:bg-mint-soft">
-                      <div className="min-w-0">
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="truncate text-xs font-bold text-ink group-hover:text-pine-dark">{skill.title}</p>
-                          <span className="text-[0.6rem] font-bold text-ink-faint">{skill.mastery}%</span>
-                        </div>
-                        <div className="progress-track mt-2 h-1">
-                          <div className="progress-fill" style={{ width: `${skill.mastery}%` }} />
-                        </div>
-                      </div>
-                      <MasteryPill stage={skill.stage} className="hidden sm:inline-flex" />
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ))}
+            {materials.filter((material) => material.status === "ready").length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-line-strong px-4 py-8 text-center text-xs leading-5 text-ink-faint">
+                Add your own material and the progress for each concept will show up here.
+              </p>
+            ) : null}
           </div>
         </article>
 

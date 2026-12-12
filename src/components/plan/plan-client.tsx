@@ -30,10 +30,10 @@ const difficulties = [
 ] as const;
 
 export function PlanClient() {
-  const { dashboard, preferences, setPreferences, setGoal } = useApp();
-  const nextPath = dashboard.paths[0];
+  const { dashboard, materials, preferences, setPreferences, setGoal } = useApp();
+  const nextMaterial = materials.find((material) => material.status === "ready");
   const nextSkill =
-    nextPath?.skills.find((skill) => skill.id === nextPath.nextSkillId) ?? nextPath?.skills[0];
+    nextMaterial?.skills.find((skill) => skill.mastery < 90) ?? nextMaterial?.skills[0];
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -309,7 +309,9 @@ export function PlanClient() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[0.62rem] font-bold uppercase tracking-[0.1em] text-pine">
-                  {nextPath && nextSkill ? `${nextPath.shortTitle} · ${nextSkill.shortTitle}` : "Your next topic"}
+                  {nextSkill && nextMaterial
+                    ? `${nextMaterial.title} · ${nextSkill.title}`
+                    : "Your next concept"}
                 </p>
                 <p className="mt-2 font-display text-2xl font-semibold">{preferences.sessionLength} focused minutes</p>
                 <p className="mt-1.5 text-xs leading-5 text-ink-soft">{preferences.difficultyMode === "adaptive" ? "Challenge level adapts to your evidence" : preferences.difficultyMode}</p>
@@ -317,12 +319,12 @@ export function PlanClient() {
               <span className="grid size-11 place-items-center rounded-2xl bg-pine text-white"><Waves size={19} /></span>
             </div>
             {nextSkill ? (
-              <Link href={`/session/${nextSkill.id}`} className="button-primary mt-6 w-full">
+              <Link href={`/material/${nextSkill.id}`} className="button-primary mt-6 w-full">
                 Start this session <ArrowRight size={16} />
               </Link>
             ) : (
               <p className="mt-6 rounded-xl bg-canvas/70 px-4 py-3 text-xs text-ink-faint">
-                Your first topic is being prepared. Check back soon.
+                Add the material you want to practise and your next session appears here.
               </p>
             )}
           </div>

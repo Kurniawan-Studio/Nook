@@ -60,6 +60,7 @@ export function MaterialComposer() {
           className="input-control"
           placeholder="e.g. Photosynthesis from my biology class"
           maxLength={160}
+          dir="auto"
         />
       </label>
 
@@ -68,9 +69,10 @@ export function MaterialComposer() {
         <textarea
           value={body}
           onChange={(event) => setBody(event.target.value)}
-          className="input-control min-h-44 resize-y !text-sm leading-6"
+          className="input-control min-h-36 resize-y !text-sm leading-6 sm:min-h-44"
           placeholder={PLACEHOLDER}
           maxLength={20000}
+          dir="auto"
         />
         <span className="mt-1.5 block text-[0.62rem] text-ink-faint">
           {body.trim().length} characters · at least 40
@@ -83,7 +85,7 @@ export function MaterialComposer() {
         </p>
       ) : null}
 
-      <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:gap-3">
         <button
           type="button"
           onClick={submit}

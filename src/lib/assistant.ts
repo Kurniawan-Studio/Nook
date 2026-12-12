@@ -36,6 +36,8 @@ function buildPrompt({
     "You are a calm, patient tutor helping one person understand a concept.",
     "Rules:",
     "- Reply in at most three short sentences.",
+    "- Answer in the same language and the same script as the question.",
+    "- Never switch to English or to any other language.",
     "- Never name or imply which option is correct.",
     "- Explain the idea behind the question, not the answer itself.",
     "- Use plain words and no markdown.",
@@ -54,6 +56,8 @@ async function callModel(model: string, prompt: string) {
       "Content-Type": "application/json",
       "x-goog-api-key": GOOGLE_KEY ?? "",
     },
+    // A model that stops answering must not hold the learner waiting.
+    signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       // The budget has to cover the model's own reasoning, otherwise the

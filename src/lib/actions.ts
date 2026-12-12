@@ -20,7 +20,7 @@ import {
   normalizeUsername,
   usernameToEmail,
 } from "@/lib/identity";
-import type { LearningGoal, SessionResult, UserPreferences, AttemptResult } from "@/lib/types";
+import type { LearningGoal, UserPreferences, AttemptResult } from "@/lib/types";
 
 export type AuthActionState = {
   error?: string;
@@ -548,36 +548,3 @@ export async function saveGoalAction(goal: LearningGoal) {
   return { success: true, mode: "supabase" as const };
 }
 
-const sessionResultSchema = z.object({
-  sessionId: z.string().uuid(),
-  pathId: z.string().min(1),
-  skillId: z.string().min(1),
-  durationMinutes: z.number().int().min(1).max(180),
-  attempts: z.array(attemptSchema).min(1).max(30),
-  reflection: z.string().max(1200).optional(),
-  mood: z.enum(["easy", "right", "stretched"]).optional(),
-});
-
-export async function completeSessionAction(result: SessionResult) {
-  const parsed = sessionResultSchema.safeParse(result);
-  if (!parsed.success) {
-    return { success: false, error: "The session result could not be saved." };
-  }
-
-  const user = await getCurrentUser();
-  if (!user) return { success: true, mode: "local" as const };
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("complete_learning_session", {
-    p_session_id: parsed.data.sessionId,
-    p_path_slug: parsed.data.pathId,
-    p_skill_slug: parsed.data.skillId,
-    p_duration_minutes: parsed.data.durationMinutes,
-    p_attempts: parsed.data.attempts,
-  });
-  if (error) return { success: false, error: error.message };
-
-  revalidatePath("/dashboard");
-  revalidatePath("/progress");
-  return { success: true, mode: "supabase" as const, data };
-}

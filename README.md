@@ -24,9 +24,9 @@ NOOK is a calm, adaptive learning platform where disciplined study feels genuine
 | `/` | One-line product introduction and a single call to action |
 | `/login` | Username + 6-digit PIN auth (no email) |
 | `/dashboard` | One focused next step, rhythm, goals, and insights |
-| `/learn` | Learning paths, skill map, search, and filters |
-| `/session/[skillId]` | Distraction-free adaptive learning session |
-| `/progress` | Mastery trajectory, skill progression, personal bests, achievements |
+| `/learn` | Add your own material, browse your concepts, search |
+| `/material/[skillId]` | Distraction-free session on your own material |
+| `/progress` | Mastery trajectory, concept progression, personal bests, achievements |
 | `/plan` | User-controlled goals, schedule, pace, difficulty, and breaks |
 | `/settings` | Profile, motion, reminders, privacy, export |
 | `/api/progress` | Progress snapshot for the signed-in learner |
@@ -34,7 +34,9 @@ NOOK is a calm, adaptive learning platform where disciplined study feels genuine
 | `/auth/callback` | Session exchange endpoint |
 
 Every learner starts at zero: no sample progress, no sample history, and no
-questions are invented on the fly.
+questions are invented on the fly. NOOK ships no material of its own — every
+topic a learner practises is built from material that learner added, in the
+language that learner wrote it, and only that learner can see it.
 
 For step-by-step GitHub, Supabase, and Vercel instructions, see [`DEPLOY.md`](DEPLOY.md).
 
@@ -51,7 +53,7 @@ Open [http://localhost:3000](http://localhost:3000).
 ### Supabase
 
 1. Create a Supabase project.
-2. Open **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql) — it creates the tables, Row Level Security policies, the RPCs the app calls (`nook_dashboard_stats`, `complete_learning_session`, `record_challenge_attempt`) and the seed catalog. Running it again is safe.
+2. Open **SQL Editor** and run [`supabase/schema.sql`](supabase/schema.sql) — it creates the tables, Row Level Security policies, the RPCs the app calls (`nook_dashboard_stats`, `complete_material_session`) and the milestones. It ships no material of its own: the shared content tables stay empty so every topic comes from the learner. Running it again is safe.
 3. Copy `.env.example` to `.env.local` and set:
 
 ```env
@@ -98,9 +100,9 @@ src/
 │   ├── (app)/                 # authenticated-style app routes
 │   │   ├── dashboard/
 │   │   ├── learn/
+│   │   ├── material/[skillId]/
 │   │   ├── plan/
 │   │   ├── progress/
-│   │   ├── session/[sessionId]/
 │   │   └── settings/
 │   ├── api/                   # progress + health
 │   ├── auth/callback/         # Supabase exchange
@@ -119,7 +121,8 @@ src/
 ├── providers/app-provider.tsx # local-first state + Supabase sync
 └── proxy.ts                   # Next 16 session refresh + route protection
 supabase/
-└── schema.sql                 # tables, RLS, triggers, RPCs, seeds
+├── schema.sql                 # tables, RLS, triggers, RPCs (no bundled material)
+└── migrations/                # paste-ready SQL steps for an existing project
 ```
 
 ## Mastery model
@@ -142,6 +145,9 @@ Mastery is intentionally not a reward counter:
 - Rest does not erase mastery.
 - Users control pace, duration, breaks, and goals.
 - Achievements use green, white, and grey only.
+- No bundled material: every topic comes from the learner, in their language.
+- A learner's material stays private to them, on the server and in the database.
+- The interface has to work on a phone first.
 
 ## License
 
