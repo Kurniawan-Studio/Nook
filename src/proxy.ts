@@ -7,7 +7,7 @@ const PROTECTED_PREFIXES = [
   "/progress",
   "/plan",
   "/settings",
-  "/session",
+  "/material",
 ];
 
 const AUTH_PAGES = ["/login"];
