@@ -6,7 +6,8 @@ import { after } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { askAssistant } from "@/lib/assistant";
-import { buildMaterialPlan } from "@/lib/material-builder";
+import { buildMaterialPlan, buildMoreQuestions, buildMoreSkills, buildStudySet } from "@/lib/material-builder";
+import type { ChallengePlan } from "@/lib/material-builder";
 import { searchOwnMaterial } from "@/lib/material-search";
 import {
   createAdminClient,
@@ -245,6 +246,67 @@ const materialSchema = z.object({
 });
 
 /**
+ * Writes the concepts and questions of a plan into the database.
+ * Shared by the material builder and the study-set builder.
+ */
+async function savePlan(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  input: {
+    materialId: string;
+    userId: string;
+    plan: { skills: { title: string; summary: string; challenges: ChallengePlan[] }[] };
+    startIndex?: number;
+  },
+) {
+  const start = input.startIndex ?? 0;
+
+  const skillRows = input.plan.skills.map((skill, index) => ({
+    material_id: input.materialId,
+    user_id: input.userId,
+    slug: `s${start + index + 1}-${slugify(skill.title)}`,
+    title: skill.title,
+    summary: skill.summary,
+    order_index: start + index,
+  }));
+
+  const { data: insertedSkills, error: skillError } = await supabase
+    .from("material_skills")
+    .insert(skillRows)
+    .select("id, slug, order_index");
+
+  if (skillError || !insertedSkills?.length) return false;
+
+  const challengeRows = input.plan.skills.flatMap((skill, skillIndex) => {
+    const skillRow = insertedSkills.find((row) => row.order_index === start + skillIndex);
+    if (!skillRow) return [];
+    return skill.challenges.map((challenge, challengeIndex) => ({
+      material_id: input.materialId,
+      skill_id: skillRow.id,
+      user_id: input.userId,
+      challenge_key: `c${start + skillIndex + 1}-${challengeIndex + 1}`,
+      type: challenge.type,
+      difficulty: challenge.difficulty,
+      prompt: challenge.prompt,
+      options: challenge.options ?? null,
+      correct_option_id: challenge.correctOptionId ?? null,
+      accepted_answers: challenge.acceptedAnswers ?? null,
+      correct_order: challenge.correctOrder ?? null,
+      explanation: challenge.explanation,
+      hint: challenge.hint,
+      order_index: challengeIndex,
+    }));
+  });
+
+  if (!challengeRows.length) return false;
+
+  const { error: challengeError } = await supabase
+    .from("material_challenges")
+    .insert(challengeRows);
+
+  return !challengeError;
+}
+
+/**
  * Turns a saved material into concepts and questions. Runs after the response
  * so the learner is never kept waiting for the model.
  */
@@ -277,54 +339,14 @@ async function buildMaterialQuestions(
       return;
     }
 
-    const skillRows = plan.skills.map((skill, index) => ({
-      material_id: input.materialId,
-      user_id: input.userId,
-      slug: `s${index + 1}-${slugify(skill.title)}`,
-      title: skill.title,
-      summary: skill.summary,
-      order_index: index,
-    }));
-
-    const { data: insertedSkills, error: skillError } = await supabase
-      .from("material_skills")
-      .insert(skillRows)
-      .select("id, slug, order_index");
-
-    if (skillError || !insertedSkills?.length) {
-      await markFailed("Questions could not be prepared yet. Try again.");
-      return;
-    }
-
-    const challengeRows = plan.skills.flatMap((skill, skillIndex) => {
-      const skillRow = insertedSkills.find((row) => row.order_index === skillIndex);
-      if (!skillRow) return [];
-      return skill.challenges.map((challenge, challengeIndex) => ({
-        material_id: input.materialId,
-        skill_id: skillRow.id,
-        user_id: input.userId,
-        challenge_key: `c${skillIndex + 1}-${challengeIndex + 1}`,
-        type: challenge.type,
-        difficulty: challenge.difficulty,
-        prompt: challenge.prompt,
-        options: challenge.options ?? null,
-        correct_option_id: challenge.correctOptionId ?? null,
-        accepted_answers: challenge.acceptedAnswers ?? null,
-        correct_order: challenge.correctOrder ?? null,
-        explanation: challenge.explanation,
-        hint: challenge.hint,
-        order_index: challengeIndex,
-      }));
+    const saved = await savePlan(supabase, {
+      materialId: input.materialId,
+      userId: input.userId,
+      plan: { skills: plan.skills },
     });
-
-    if (challengeRows.length) {
-      const { error: challengeError } = await supabase
-        .from("material_challenges")
-        .insert(challengeRows);
-      if (challengeError) {
-        await markFailed("Questions could not be saved yet. Try again.");
-        return;
-      }
+    if (!saved) {
+      await markFailed("Questions could not be saved yet. Try again.");
+      return;
     }
 
     await supabase
@@ -334,6 +356,119 @@ async function buildMaterialQuestions(
       .eq("user_id", input.userId);
   } catch {
     await markFailed("Questions could not be built yet. Try again.");
+  }
+}
+
+/**
+ * Builds a whole study set for a topic the learner named and saves it in
+ * their own library. The learner only has to say what they want to learn and
+ * press "Oke": the explanation, the concepts and the questions are written
+ * for them, in their own language.
+ */
+async function buildStudySetForMaterial(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  input: {
+    materialId: string;
+    userId: string;
+    topic: string;
+    seed?: string;
+    context: { title: string; body: string }[];
+  },
+) {
+  const markFailed = async (note: string) => {
+    await supabase
+      .from("learning_materials")
+      .update({ status: "failed", note })
+      .eq("id", input.materialId)
+      .eq("user_id", input.userId);
+  };
+
+  try {
+    const set = await buildStudySet({
+      topic: input.topic,
+      seed: input.seed,
+      context: input.context,
+    });
+    if (!set) {
+      await markFailed("The study material could not be written yet. Try again.");
+      return;
+    }
+
+    const saved = await savePlan(supabase, {
+      materialId: input.materialId,
+      userId: input.userId,
+      plan: { skills: set.skills },
+    });
+
+    if (!saved) {
+      await markFailed("The study material could not be saved yet. Try again.");
+      return;
+    }
+
+    await supabase
+      .from("learning_materials")
+      .update({ title: set.title, body: set.body, status: "ready", note: null })
+      .eq("id", input.materialId)
+      .eq("user_id", input.userId);
+  } catch {
+    await markFailed("The study material could not be written yet. Try again.");
+  }
+}
+
+/**
+ * Adds the next round of concepts and harder questions to material the learner
+ * already owns. This is how the material never runs out.
+ */
+async function buildMoreForMaterial(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  input: {
+    materialId: string;
+    userId: string;
+    title: string;
+    body: string;
+    focus?: string;
+    startIndex: number;
+  },
+) {
+  try {
+    const skills = await buildMoreSkills({
+      title: input.title,
+      body: input.body,
+      focus: input.focus,
+    });
+    if (!skills) {
+      // Nothing was written, so the material stays as it was.
+      await supabase
+        .from("learning_materials")
+        .update({ status: "ready", note: null })
+        .eq("id", input.materialId)
+        .eq("user_id", input.userId);
+      return;
+    }
+
+    const saved = await savePlan(supabase, {
+      materialId: input.materialId,
+      userId: input.userId,
+      plan: { skills },
+      startIndex: input.startIndex,
+    });
+
+    await supabase
+      .from("learning_materials")
+      .update({ status: "ready", note: null })
+      .eq("id", input.materialId)
+      .eq("user_id", input.userId);
+
+    if (!saved) {
+      // The material is still fine; the learner can ask for more again.
+      return;
+    }
+  } catch {
+    await supabase
+      .from("learning_materials")
+      .update({ status: "ready", note: null })
+      .eq("id", input.materialId)
+      .eq("user_id", input.userId);
   }
 }
 
@@ -497,6 +632,241 @@ export async function deleteMaterialAction(materialId: string) {
 }
 
 /**
+ * The learner names a topic and presses "Oke". A complete study set is
+ * written for them and saved in their own library: the explanation, the
+ * concepts and the questions, in the language they asked in.
+ *
+ * The answer they just read is passed along, so the study set continues from
+ * what they already saw instead of starting over.
+ */
+export async function generateMaterialAction(topic: string, answer?: string) {
+  const parsed = z.string().trim().min(2).max(300).safeParse(topic);
+  if (!parsed.success) {
+    return { success: false, error: "Write what you want to learn first." };
+  }
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to build your material." };
+
+  const supabase = await createClient();
+
+  // What the learner already owns makes the new material fit their level.
+  const { data: existing } = await supabase
+    .from("learning_materials")
+    .select("title, body")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(5);
+
+  const context = (existing ?? []).map((row: Record<string, unknown>) => ({
+    title: String(row.title ?? ""),
+    body: String(row.body ?? ""),
+  }));
+
+  const wanted = parsed.data;
+  const seed = answer?.trim().slice(0, 4000) || undefined;
+
+  const { data: material, error } = await supabase
+    .from("learning_materials")
+    .insert({
+      user_id: user.id,
+      title: wanted.slice(0, 160),
+      // The real text arrives with the study set; this keeps the row valid
+      // while it is being written.
+      body:
+        wanted.length >= 40
+          ? wanted
+          : `${wanted}\n\nMateri ini sedang disusun dari pertanyaanmu.`,
+      source: "text",
+      status: "pending",
+    })
+    .select("id")
+    .single();
+
+  if (error || !material) {
+    return { success: false, error: "We couldn't start your material. Try again." };
+  }
+
+  after(() =>
+    buildStudySetForMaterial(supabase, {
+      materialId: material.id,
+      userId: user.id,
+      topic: wanted,
+      seed,
+      context,
+    }),
+  );
+
+  revalidatePath("/dashboard");
+  revalidatePath("/learn");
+  return { success: true, materialId: material.id, pending: true };
+}
+
+/**
+ * Writes extra questions for one concept the learner already has, so a session
+ * never ends in "nothing left to practise".
+ */
+export async function extendSkillAction(materialId: string, skillId: string) {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to continue." };
+
+  const supabase = await createClient();
+
+  const { data: material } = await supabase
+    .from("learning_materials")
+    .select("id, body")
+    .eq("id", materialId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!material) return { success: false, error: "We couldn't find that material." };
+
+  const { data: skill } = await supabase
+    .from("material_skills")
+    .select("id, title")
+    .eq("id", skillId)
+    .eq("material_id", materialId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!skill) return { success: false, error: "We couldn't find that topic." };
+
+  const { count } = await supabase
+    .from("material_challenges")
+    .select("id", { count: "exact", head: true })
+    .eq("material_id", materialId)
+    .eq("user_id", user.id);
+
+  await supabase
+    .from("learning_materials")
+    .update({ status: "pending", note: null })
+    .eq("id", materialId)
+    .eq("user_id", user.id);
+
+  after(() =>
+    buildMoreQuestionsForSkill(supabase, {
+      materialId,
+      userId: user.id,
+      skillId,
+      skillTitle: skill.title,
+      body: material.body,
+      startIndex: count ?? 0,
+    }),
+  );
+
+  revalidatePath("/dashboard");
+  revalidatePath("/learn");
+  return { success: true, pending: true };
+}
+
+/**
+ * Writes extra questions for one concept the learner already has.
+ */
+async function buildMoreQuestionsForSkill(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  input: {
+    materialId: string;
+    userId: string;
+    skillId: string;
+    skillTitle: string;
+    body: string;
+    startIndex: number;
+  },
+) {
+  try {
+    const challenges = await buildMoreQuestions({
+      body: input.body,
+      focus: input.skillTitle,
+    });
+    if (!challenges) {
+      await supabase
+        .from("learning_materials")
+        .update({ status: "ready", note: null })
+        .eq("id", input.materialId)
+        .eq("user_id", input.userId);
+      return;
+    }
+
+    const rows = challenges.map((challenge, index) => ({
+      material_id: input.materialId,
+      skill_id: input.skillId,
+      user_id: input.userId,
+      challenge_key: `c${input.startIndex + index + 1}`,
+      type: challenge.type,
+      difficulty: challenge.difficulty,
+      prompt: challenge.prompt,
+      options: challenge.options ?? null,
+      correct_option_id: challenge.correctOptionId ?? null,
+      accepted_answers: challenge.acceptedAnswers ?? null,
+      correct_order: challenge.correctOrder ?? null,
+      explanation: challenge.explanation,
+      hint: challenge.hint,
+      order_index: input.startIndex + index,
+    }));
+
+    await supabase.from("material_challenges").insert(rows);
+
+    await supabase
+      .from("learning_materials")
+      .update({ status: "ready", note: null })
+      .eq("id", input.materialId)
+      .eq("user_id", input.userId);
+  } catch {
+    await supabase
+      .from("learning_materials")
+      .update({ status: "ready", note: null })
+      .eq("id", input.materialId)
+      .eq("user_id", input.userId);
+  }
+}
+
+/**
+ * Adds the next round of concepts and harder questions to material the learner
+ * already owns, so the material never runs out.
+ */
+export async function extendMaterialAction(materialId: string, focus?: string) {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to continue." };
+
+  const supabase = await createClient();
+  const { data: material } = await supabase
+    .from("learning_materials")
+    .select("id, title, body")
+    .eq("id", materialId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!material) return { success: false, error: "We couldn't find that material." };
+
+  const { count } = await supabase
+    .from("material_skills")
+    .select("id", { count: "exact", head: true })
+    .eq("material_id", material.id)
+    .eq("user_id", user.id);
+
+  await supabase
+    .from("learning_materials")
+    .update({ status: "pending", note: null })
+    .eq("id", material.id)
+    .eq("user_id", user.id);
+
+  after(() =>
+    buildMoreForMaterial(supabase, {
+      materialId: material.id,
+      userId: user.id,
+      title: material.title,
+      body: material.body,
+      focus: focus?.trim() || undefined,
+      startIndex: count ?? 0,
+    }),
+  );
+
+  revalidatePath("/dashboard");
+  revalidatePath("/learn");
+  return { success: true, pending: true };
+}
+
+/**
  * Collects everything the learner brought, as plain text they can keep.
  * Only their own rows are read.
  */
@@ -531,8 +901,9 @@ export async function exportMyMaterialAction() {
   return { success: true, text, count: materials.length };
 }
 
-/** Answers a question using only the learner's own material. */
-export async function searchMaterialAction(query: string) {  const parsed = z.string().trim().min(2).max(300).safeParse(query);
+/** Answers a question, from the learner's own material when it covers it. */
+export async function searchMaterialAction(query: string) {
+  const parsed = z.string().trim().min(2).max(300).safeParse(query);
   if (!parsed.success) {
     return { success: false, error: "Ask a little more than that." };
   }
@@ -561,6 +932,7 @@ export async function searchMaterialAction(query: string) {  const parsed = z.st
     answer: result.answer,
     sources: result.sources,
     usedAssistant: result.usedAssistant,
+    fromOwnMaterial: result.fromOwnMaterial,
   };
 }
 

@@ -1,198 +1,219 @@
 "use client";
 
 import Link from "next/link";
+import { useTransition } from "react";
 import {
   ArrowRight,
-  BookOpen,
   ChevronRight,
-  Compass,
   FileText,
   Loader2,
-  Search,
+  Wand2,
 } from "lucide-react";
 import { MasteryPill } from "@/components/mastery-pill";
 import { MaterialComposer } from "@/components/material/material-composer";
 import { MaterialManager } from "@/components/material/material-manager";
 import { MaterialRetryButton, materialNeedsRetry } from "@/components/material/material-retry-button";
-import { MaterialSearch } from "@/components/material/material-search";
+import { MaterialStudio } from "@/components/material/material-studio";
+import { extendMaterialAction } from "@/lib/actions";
 import { useApp } from "@/providers/app-provider";
 import { cn } from "@/lib/utils";
 
 export function LearnClient() {
-  const { materials } = useApp();
+  const { materials, refresh } = useApp();
   const readyCount = materials.filter((material) => material.status === "ready").length;
 
   return (
     <div className="container-page py-7 sm:py-10 lg:py-12">
       <header className="max-w-3xl">
-        <p className="eyebrow">Your own material</p>
+        <p className="eyebrow">Ask</p>
         <h1 className="mt-2 font-display text-3xl font-medium sm:text-4xl lg:text-5xl">
           What do you want to learn?
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-ink-soft">
-          Paste your notes, an article, or a summary. It becomes concepts and questions — in the
-          language you wrote it, and private to you.
+          Ask a question and we write your own material for it: the explanation, the concepts, and
+          the questions — in the language you asked in.
         </p>
       </header>
 
-      <section className="surface-raised mt-6 rounded-[1.5rem] p-5 sm:mt-8 sm:rounded-[1.7rem] sm:p-8">
-        <MaterialComposer />
+      <section className="surface-raised mt-6 rounded-[1.7rem] p-5 sm:p-8">
+        <MaterialStudio />
       </section>
 
-      {materials.length > 0 ? (
-        <section className="mt-6 rounded-[1.5rem] border border-line bg-paper/70 p-5 sm:mt-8 sm:rounded-[1.7rem] sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="eyebrow">Ask your material</p>
-              <h2 className="mt-1.5 font-display text-xl font-semibold sm:text-2xl">
-                Search everything you have added
-              </h2>
-            </div>
-            <Search size={18} className="text-pine" />
-          </div>
-          <p className="mt-2 text-xs leading-5 text-ink-faint">
-            The answer comes only from your own text. Nothing else is consulted.
-          </p>
-          <div className="mt-4">
-            <MaterialSearch />
-          </div>
-        </section>
-      ) : null}
+      <section className="mt-6 rounded-[1.7rem] border border-line bg-paper/70 p-5 sm:p-6">
+        <h2 className="font-display text-xl font-semibold sm:text-2xl">
+          Or bring your own text
+        </h2>
+        <p className="mt-1.5 text-xs leading-5 text-ink-faint">
+          Paste notes, an article or a summary. It becomes concepts and questions the same way.
+        </p>
+        <div className="mt-4">
+          <MaterialComposer />
+        </div>
+      </section>
 
-      {materials.length === 0 ? (
-        <section className="mt-8">
-          <div className="surface rounded-[1.5rem] px-5 py-12 text-center sm:px-6">
+      <section className="mt-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="eyebrow">Your library</p>
+            <h2 className="mt-1.5 font-display text-2xl font-semibold sm:text-3xl">
+              {readyCount > 0
+                ? `${readyCount} ${readyCount === 1 ? "material" : "materials"} ready`
+                : "Your material"}
+            </h2>
+          </div>
+        </div>
+
+        {materials.length === 0 ? (
+          <div className="surface mt-5 rounded-[1.5rem] px-5 py-12 text-center">
             <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-mint-soft text-pine">
-              <Compass size={20} />
+              <FileText size={20} />
             </span>
-            <h2 className="mt-4 font-display text-2xl font-semibold">Nothing here yet</h2>
+            <h3 className="mt-4 font-display text-2xl font-semibold">Nothing here yet</h3>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-ink-faint">
-              Add the material you want to understand. You will get concepts and questions built
-              only from what you pasted.
+              Ask your first question above. The answer becomes material you can practise.
             </p>
           </div>
-        </section>
-      ) : (
-        <section className="mt-8">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="eyebrow">Your material</p>
-              <h2 className="mt-1.5 font-display text-2xl font-semibold sm:text-3xl">
-                {readyCount > 0
-                  ? `${readyCount} ${readyCount === 1 ? "material" : "materials"} ready`
-                  : "Your material"}
-              </h2>
-            </div>
-          </div>
-
+        ) : (
           <div className="mt-5 grid gap-4 lg:grid-cols-2">
-            {materials.map((material) => {
-              const nextSkill =
-                material.skills.find((skill) => skill.mastery < 50) ?? material.skills[0];
-              const average = material.skills.length
-                ? Math.round(
-                    material.skills.reduce((sum, skill) => sum + skill.mastery, 0) /
-                      material.skills.length,
-                  )
-                : 0;
-
-              return (
-                <article
-                  key={material.id}
-                  className="surface flex flex-col rounded-[1.5rem] p-5 sm:p-6"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-mint text-pine">
-                      <FileText size={18} />
-                    </span>
-                    {material.status === "ready" ? (
-                      <MasteryPill stage={average > 0 ? "learning" : "new"} />
-                    ) : null}
-                    {material.status === "pending" ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-1 text-[0.65rem] font-bold text-ink-faint">
-                        <Loader2 size={12} className="animate-spin" /> Building
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <h3
-                    dir="auto"
-                    className="mt-4 break-words font-display text-xl font-semibold sm:text-2xl"
-                  >
-                    {material.title}
-                  </h3>
-                  <p className="mt-1.5 text-xs leading-5 text-ink-soft">
-                    {material.status === "ready"
-                      ? `${material.skills.length} concepts · ${average}% understood`
-                      : material.status === "failed"
-                        ? material.note ?? "Questions could not be built yet."
-                        : "Your questions are being built from this material."}
-                  </p>
-
-                  {material.status === "ready" && material.skills.length > 0 ? (
-                    <div className="mt-4 space-y-1.5">
-                      {material.skills.map((skill) => (
-                        <Link
-                          key={skill.id}
-                          href={`/material/${skill.id}`}
-                          className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-canvas/70 px-3.5 py-2.5 transition-colors hover:border-sage hover:bg-mint-soft"
-                        >
-                          <span dir="auto" className="min-w-0">
-                            <span className="block truncate text-xs font-bold text-ink group-hover:text-pine-dark">
-                              {skill.title}
-                            </span>
-                            {skill.summary ? (
-                              <span
-                                dir="auto"
-                                className="mt-0.5 block truncate text-[0.62rem] text-ink-faint"
-                              >
-                                {skill.summary}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="flex shrink-0 items-center gap-2">
-                            <span
-                              className={cn(
-                                "font-mono text-[0.62rem] font-bold",
-                                skill.mastery > 0 ? "text-pine" : "text-ink-faint",
-                              )}
-                            >
-                              {skill.mastery}%
-                            </span>
-                            <ChevronRight size={14} className="text-ink-faint" />
-                          </span>
-                        </Link>
-                      ))}
-                    </div>
-                  ) : null}
-
-                  {material.status === "ready" && nextSkill ? (
-                    <Link
-                      href={`/material/${nextSkill.id}`}
-                      className="button-secondary mt-4 w-full !min-h-11 !text-xs sm:mt-5 sm:w-auto"
-                    >
-                      {nextSkill.mastery > 0 ? "Continue" : "Start"} <ArrowRight size={14} />
-                    </Link>
-                  ) : null}
-
-                  {materialNeedsRetry(material) ? (
-                    <div className="mt-4 sm:mt-5">
-                      <MaterialRetryButton materialId={material.id} />
-                    </div>
-                  ) : null}
-
-                  <MaterialManager material={material} />
-                </article>
-              );
-            })}
+            {materials.map((material) => (
+              <MaterialCard key={material.id} material={material} onChanged={refresh} />
+            ))}
           </div>
-        </section>
-      )}
-
-      <p className="mt-8 flex items-center gap-2 text-xs text-ink-faint">
-        <BookOpen size={14} className="shrink-0 text-pine" />
-        Everything you add stays private to your account.
-      </p>
+        )}
+      </section>
     </div>
+  );
+}
+
+/**
+ * One piece of material with every action on it, in plain sight: start, make
+ * more, change, delete.
+ */
+function MaterialCard({
+  material,
+  onChanged,
+}: {
+  material: ReturnType<typeof useApp>["materials"][number];
+  onChanged: () => Promise<void>;
+}) {
+  const nextSkill =
+    material.skills.find((skill) => skill.mastery < 90) ?? material.skills[0];
+  const average = material.skills.length
+    ? Math.round(
+        material.skills.reduce((sum, skill) => sum + skill.mastery, 0) /
+          material.skills.length,
+      )
+    : 0;
+  const [extending, startExtending] = useTransition();
+
+  function makeMore() {
+    startExtending(async () => {
+      await extendMaterialAction(material.id);
+      await onChanged();
+    });
+  }
+
+  return (
+    <article className="surface flex flex-col rounded-[1.5rem] p-5 sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-mint text-pine">
+          <FileText size={18} />
+        </span>
+        {material.status === "ready" ? (
+          <MasteryPill stage={average > 0 ? "learning" : "new"} />
+        ) : null}
+        {material.status === "pending" ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-1 text-[0.65rem] font-bold text-ink-faint">
+            <Loader2 size={12} className="animate-spin" /> Writing
+          </span>
+        ) : null}
+      </div>
+
+      <h3 dir="auto" className="mt-4 break-words font-display text-xl font-semibold sm:text-2xl">
+        {material.title}
+      </h3>
+      <p className="mt-1.5 text-xs leading-5 text-ink-soft">
+        {material.status === "ready"
+          ? `${material.skills.length} concepts · ${average}% understood`
+          : material.status === "failed"
+            ? material.note ?? "Could not be built yet."
+            : "Your explanation, concepts and questions are on their way."}
+      </p>
+
+      {material.status === "ready" && material.skills.length > 0 ? (
+        <div className="mt-4 space-y-1.5">
+          {material.skills.map((skill) => (
+            <Link
+              key={skill.id}
+              href={`/material/${skill.id}`}
+              className="group flex items-center justify-between gap-3 rounded-xl border border-line bg-canvas/70 px-3.5 py-2.5 transition-colors hover:border-sage hover:bg-mint-soft"
+            >
+              <span dir="auto" className="min-w-0">
+                <span className="block truncate text-xs font-bold text-ink group-hover:text-pine-dark">
+                  {skill.title}
+                </span>
+                {skill.summary ? (
+                  <span
+                    dir="auto"
+                    className="mt-0.5 block truncate text-[0.62rem] text-ink-faint"
+                  >
+                    {skill.summary}
+                  </span>
+                ) : null}
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                <span
+                  className={cn(
+                    "font-mono text-[0.62rem] font-bold",
+                    skill.mastery > 0 ? "text-pine" : "text-ink-faint",
+                  )}
+                >
+                  {skill.mastery}%
+                </span>
+                <ChevronRight size={14} className="text-ink-faint" />
+              </span>
+            </Link>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Every action, visible. Nothing hides in a corner. */}
+      <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        {material.status === "ready" && nextSkill ? (
+          <Link
+            href={`/material/${nextSkill.id}`}
+            className="button-primary flex-1 !min-h-12 !text-sm"
+          >
+            {nextSkill.mastery > 0 ? "Continue learning" : "Start learning"}{" "}
+            <ArrowRight size={16} />
+          </Link>
+        ) : null}
+
+        {material.status === "ready" ? (
+          <button
+            type="button"
+            onClick={makeMore}
+            disabled={extending}
+            className="button-secondary !min-h-12 !px-4 !text-sm"
+          >
+            {extending ? (
+              <>
+                <Loader2 size={15} className="animate-spin" /> Writing more…
+              </>
+            ) : (
+              <>
+                <Wand2 size={15} /> Make it deeper
+              </>
+            )}
+          </button>
+        ) : null}
+
+        {materialNeedsRetry(material) ? (
+          <MaterialRetryButton materialId={material.id} />
+        ) : null}
+      </div>
+
+      <MaterialManager material={material} />
+    </article>
   );
 }

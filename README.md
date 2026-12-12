@@ -6,16 +6,23 @@ NOOK is a calm, adaptive learning platform where disciplined study feels genuine
 
 ## What is included
 
-- **Enjoyable learning sessions** — one clear objective, short focused challenges, pause/resume, optional reflection, and a satisfying completion insight.
+- **One thing at the top** — "Tanya Materi" is the main feature on the home
+  screen: ask what you want to learn, read the answer, press one button, and
+  the explanation, the concepts and the questions are written for you and saved
+  in your own library.
+- **Enjoyable learning sessions** — one clear objective, short focused challenges, pause/resume, and a satisfying completion insight.
+- **Material that never runs out** — every concept can be made deeper, and a
+  concept whose questions are used up can ask for fresh ones in the same
+  language.
 - **Evidence-based mastery** — skill mastery is a bounded 0–100 estimate updated from difficulty, correctness, confidence, hints, and time. There is no XP farming.
 - **Adaptive challenge** — gentle, adaptive, and challenging modes choose the next difficulty without overwhelming users.
 - **Positive feedback** — corrections are framed as useful discoveries, never shame.
-- **User autonomy** — session length, difficulty, pace, breaks, goals, reminder time, and motion preferences are controllable.
-- **Meaningful progression** — skill trees, stages, personal bests, and achievements that use only green, white, and grey.
+- **User autonomy** — session length, difficulty, pace, and breaks are controllable.
+- **Meaningful progression** — stages, personal bests, and achievements that use only green, white, and grey.
 - **Flow-first interface** — one primary action, minimal noise, clear next steps, and a distraction-free session route.
 - **Ethical gamification** — no leaderboards, punitive streaks, artificial urgency, or infinite reward loops.
 - **Responsive + accessible** — keyboard-visible focus, semantic labels, responsive layouts, and `prefers-reduced-motion` support.
-- **Supabase-ready backend** — authenticated RPCs, RLS policies, profile triggers, goals, attempts, sessions, achievements, and activity events.
+- **Supabase-ready backend** — authenticated RPCs, RLS policies, attempts, sessions, achievements, and activity events.
 
 ## Routes
 
@@ -23,8 +30,8 @@ NOOK is a calm, adaptive learning platform where disciplined study feels genuine
 | --- | --- |
 | `/` | One-line product introduction and a single call to action |
 | `/login` | Username + 6-digit PIN auth (no email) |
-| `/dashboard` | One focused next step, search, rhythm, and insights |
-| `/learn` | Add, edit, delete and search your own material |
+| `/dashboard` | Tanya Materi as the main feature, plus your library |
+| `/learn` | Ask, generate, edit, delete and deepen your own material |
 | `/material/[skillId]` | Distraction-free session on your own material |
 | `/progress` | Mastery trajectory, concept progression, personal bests, achievements |
 | `/settings` | Profile, session defaults, motion, privacy, PIN, download |
@@ -34,17 +41,22 @@ NOOK is a calm, adaptive learning platform where disciplined study feels genuine
 
 Every learner starts at zero: no sample progress, no sample history, and no
 questions are invented on the fly. NOOK ships no material of its own — every
-topic a learner practises is built from material that learner added, in the
-language that learner wrote it, and only that learner can see it.
+topic a learner practises is built from material that learner added or asked
+for, in the language that learner used, and only that learner can see it.
 
 ### What the learner can do
 
-- **Add** material and get concepts and questions built from it, in the same
-  language and script.
+- **Ask** what they want to learn and get a real answer, from their own
+  material when it covers the question and from the assistant when it does not.
+- **Press one button** ("Oke") and get a full study set: the explanation, the
+  concepts and the questions, written in their language and script.
+- **Bring their own text** instead, and get the same treatment.
+- **Make it deeper** at any time: more concepts, harder questions, one level
+  down each round.
+- **Never run out**: when a concept's questions are used up, the session offers
+  to write fresh ones for that idea.
 - **Edit** material later; the questions are rebuilt from the new text.
 - **Delete** material, with everything built from it.
-- **Ask** anything and get an answer from their own material only — the search
-  falls back to matching lines when the assistant is unavailable.
 - **Download** all of their material as one readable file.
 - **Practise** one concept at a time on a phone, with the original material one
   tap away and the discussion kept in reach.
@@ -79,7 +91,26 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 `SUPABASE_SERVICE_ROLE_KEY` (the `sb_secret_…` key) is required so new accounts can be confirmed without an email, and must only be used on the server. Never prefix it with `NEXT_PUBLIC_`.
 
-Optional: `GOOGLE_API_KEY` enables the in-session assistant (extra explanations and hints). The product works without it — every question keeps its own hint.
+Optional: `GOOGLE_API_KEY` enables the assistant that answers questions, writes
+study material, and gives extra explanations and hints. The practice engine and
+the learner's own material work without it — every question keeps its own hint.
+
+## The one flow
+
+```text
+Ask "what do you want to learn?"
+        ↓
+Read the answer
+        ↓
+Press "Oke, build my material"
+        ↓
+The explanation, the concepts and the questions are written for you
+        ↓
+Practise → make it deeper → practise again
+```
+
+Nothing in that flow asks the learner to name a concept, set a goal, pick a
+difficulty, or fill in a form.
 
 ## Scripts
 
@@ -112,7 +143,6 @@ src/
 │   │   ├── dashboard/
 │   │   ├── learn/
 │   │   ├── material/[skillId]/
-│   │   ├── plan/
 │   │   ├── progress/
 │   │   └── settings/
 │   ├── api/                   # progress + health
@@ -128,6 +158,8 @@ src/
 │   ├── empty-state.ts         # honest zero state
 │   ├── identity.ts            # username + PIN rules
 │   ├── learning-engine.ts     # adaptive/mastery algorithms
+│   ├── material-builder.ts    # writes the study set from a topic
+│   ├── material-search.ts     # answers a question
 │   └── supabase/              # browser, server, admin, proxy helpers
 ├── providers/app-provider.tsx # local-first state + Supabase sync
 └── proxy.ts                   # Next 16 session refresh + route protection
@@ -154,9 +186,10 @@ Mastery is intentionally not a reward counter:
 - No leaderboards that discourage beginners.
 - No manipulative engagement loops or artificial urgency.
 - Rest does not erase mastery.
-- Users control pace, duration, breaks, and goals.
+- Users control pace, duration, and breaks.
 - Achievements use green, white, and grey only.
 - No bundled material: every topic comes from the learner, in their language.
+- One button is enough: asking and pressing "Oke" builds the whole study set.
 - A learner's material stays private to them, on the server and in the database.
 - The interface has to work on a phone first.
 

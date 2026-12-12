@@ -110,7 +110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <UserRound size={17} />
           </Link>
         </header>
-        <main className="min-h-screen pb-24 lg:pb-0">{children}</main>
+        <main className="min-h-screen pb-28 lg:pb-0">{children}</main>
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-paper/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl lg:hidden" aria-label="Mobile navigation">
@@ -118,14 +118,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           const Icon = item.icon;
           return (
-            <Link key={item.href} href={item.href} className={cn("flex flex-col items-center gap-1 rounded-xl py-1.5 text-[0.62rem] font-bold", active ? "text-pine" : "text-ink-faint")}>
-              <Icon size={18} strokeWidth={active ? 2.3 : 1.8} />
+            <Link key={item.href} href={item.href} className={cn("flex min-h-[3.5rem] flex-col items-center justify-center gap-1 rounded-xl py-2 text-[0.68rem] font-bold", active ? "text-pine" : "text-ink-faint")}>
+              <Icon size={20} strokeWidth={active ? 2.3 : 1.8} />
               {item.label}
             </Link>
           );
         })}
-        <Link href="/settings" className={cn("flex flex-col items-center gap-1 rounded-xl py-1.5 text-[0.62rem] font-bold", pathname.startsWith("/settings") ? "text-pine" : "text-ink-faint")}>
-          <Settings size={18} strokeWidth={1.8} />
+        <Link href="/settings" className={cn("flex min-h-[3.5rem] flex-col items-center justify-center gap-1 rounded-xl py-2 text-[0.68rem] font-bold", pathname.startsWith("/settings") ? "text-pine" : "text-ink-faint")}>
+          <Settings size={20} strokeWidth={1.8} />
           More
         </Link>
       </nav>

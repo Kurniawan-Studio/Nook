@@ -7,8 +7,8 @@ import type { LearningMaterial } from "@/lib/types";
 import { useApp } from "@/providers/app-provider";
 
 /**
- * Managing one material: change it, or remove it. Both actions keep the
- * material private to its owner and rebuild what depends on it.
+ * Managing one material: change it, or remove it. Both buttons sit right
+ * under the material, in plain sight, with a clear label.
  */
 export function MaterialManager({ material }: { material: LearningMaterial }) {
   const { refresh } = useApp();
@@ -36,7 +36,7 @@ export function MaterialManager({ material }: { material: LearningMaterial }) {
         return;
       }
       setMode("idle");
-      setMessage("Saved. Your questions are being built again now.");
+      setMessage("Saved. Your questions are being written again now.");
       await refresh();
     });
   }
@@ -95,24 +95,24 @@ export function MaterialManager({ material }: { material: LearningMaterial }) {
             type="button"
             onClick={save}
             disabled={pending || title.trim().length < 2 || body.trim().length < 40}
-            className="button-primary flex-1 !min-h-11 !text-xs"
+            className="button-primary flex-1 !min-h-12 !text-sm"
           >
             {pending ? (
               <>
-                <Loader2 size={15} className="animate-spin" /> Saving…
+                <Loader2 size={16} className="animate-spin" /> Saving…
               </>
             ) : (
               <>
-                <Save size={15} /> Save & rebuild
+                <Save size={16} /> Save & rebuild
               </>
             )}
           </button>
           <button
             type="button"
             onClick={() => setMode("idle")}
-            className="button-secondary !min-h-11 !text-xs"
+            className="button-secondary !min-h-12 !text-sm"
           >
-            <X size={14} /> Cancel
+            <X size={15} /> Cancel
           </button>
         </div>
       </div>
@@ -140,22 +140,22 @@ export function MaterialManager({ material }: { material: LearningMaterial }) {
             type="button"
             onClick={remove}
             disabled={pending}
-            className="button-primary !min-h-11 !text-xs !bg-danger !text-white"
+            className="button-primary !min-h-12 !text-sm !bg-danger !text-white"
           >
             {pending ? (
               <>
-                <Loader2 size={15} className="animate-spin" /> Deleting…
+                <Loader2 size={16} className="animate-spin" /> Deleting…
               </>
             ) : (
               <>
-                <Trash2 size={15} /> Delete this material
+                <Trash2 size={16} /> Delete this material
               </>
             )}
           </button>
           <button
             type="button"
             onClick={() => setMode("idle")}
-            className="button-secondary !min-h-11 !text-xs"
+            className="button-secondary !min-h-12 !text-sm"
           >
             Keep it
           </button>
@@ -165,13 +165,13 @@ export function MaterialManager({ material }: { material: LearningMaterial }) {
   }
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-0">
+    <div className="mt-4 flex flex-col gap-2 sm:flex-row">
       <button
         type="button"
         onClick={startEditing}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[0.65rem] font-bold text-ink-soft transition-colors hover:border-sage hover:text-pine"
+        className="inline-flex !min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-line-strong bg-paper px-4 text-xs font-bold text-ink transition-colors hover:border-sage hover:text-pine sm:flex-none"
       >
-        <Pencil size={12} /> Edit
+        <Pencil size={14} /> Edit
       </button>
       <button
         type="button"
@@ -180,9 +180,9 @@ export function MaterialManager({ material }: { material: LearningMaterial }) {
           setError(null);
           setMode("delete");
         }}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[0.65rem] font-bold text-ink-soft transition-colors hover:border-danger/40 hover:text-danger"
+        className="inline-flex !min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-line-strong bg-paper px-4 text-xs font-bold text-ink transition-colors hover:border-danger/50 hover:text-danger sm:flex-none"
       >
-        <Trash2 size={12} /> Delete
+        <Trash2 size={14} /> Delete
       </button>
       {message ? <span className="text-[0.65rem] font-semibold text-pine">{message}</span> : null}
     </div>

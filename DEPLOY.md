@@ -32,9 +32,9 @@ per-user state tables, Row Level Security policies, the RPCs the app calls
 
 **There is no bundled material.** The shared content tables stay empty on
 purpose: every topic a learner practises is built from material that learner
-added themselves. `supabase/migrations/002_no_system_material.sql` empties any
-catalogue that was added before, and `supabase/schema.sql` already ships
-without it.
+added themselves or asked for. `supabase/migrations/002_no_system_material.sql`
+empties any catalogue that was added before, and `supabase/schema.sql` already
+ships without it.
 
 The learner-owned material tables (`learning_materials`, `material_skills`,
 `material_challenges`, `material_attempts`, `material_sessions`) and the
@@ -95,9 +95,9 @@ NEXT_PUBLIC_APP_NAME=NOOK
 GOOGLE_API_KEY=...            # optional: in-session assistant
 ```
 
-`GOOGLE_API_KEY` is only read on the server. It powers the in-session assistant
-and the material builder (turning a learner's own notes into skills and
-questions). It never reaches the browser.
+`GOOGLE_API_KEY` is only read on the server. It powers the assistant that
+answers a learner's question, writes the study set when they press "Oke", and
+gives extra explanations and hints. It never reaches the browser.
 
 6. Deploy.
 7. After the first deployment, add the final production domain to Supabase URL Configuration and redeploy if necessary.

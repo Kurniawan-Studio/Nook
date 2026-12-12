@@ -85,6 +85,12 @@ export type SessionRunnerProps = {
   /** Shown when there are no questions to practise yet. */
   emptyTitle: string;
   emptyCopy: string;
+  /**
+   * Asked for when the material runs out. The learner gets more questions
+   * written for the same concept, so a session never ends in "nothing left".
+   */
+  onRequestMore?: () => Promise<void> | void;
+  moreLabel?: string;
 };
 
 function playCompletionTone(enabled: boolean) {
@@ -126,6 +132,8 @@ export function SessionRunner({
   onOptimistic,
   emptyTitle,
   emptyCopy,
+  onRequestMore,
+  moreLabel = "Write more questions for this idea",
 }: SessionRunnerProps) {
   const router = useRouter();
   const { preferences } = useApp();
@@ -292,7 +300,7 @@ export function SessionRunner({
   const stageChanged = masteryPreview.stageChanged;
 
   // Nothing is invented for the learner. If a topic has no questions yet, the
-  // session says so plainly instead of showing made-up material.
+  // session says so plainly and offers to write more.
   if (challengePool.length === 0) {
     return (
       <SessionFrame elapsedSeconds={elapsedSeconds}>
@@ -302,9 +310,20 @@ export function SessionRunner({
           </span>
           <h1 className="mt-6 font-display text-3xl sm:text-4xl">{emptyTitle}</h1>
           <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-ink-soft">{emptyCopy}</p>
-          <Link href={backHref} className="button-primary mx-auto mt-7">
-            {backLabel} <ArrowRight size={16} />
-          </Link>
+          <div className="mx-auto mt-7 flex w-full max-w-sm flex-col gap-3">
+            {onRequestMore ? (
+              <button
+                type="button"
+                onClick={() => void onRequestMore()}
+                className="button-primary !min-h-[3.5rem] !text-sm"
+              >
+                <Sparkles size={16} /> {moreLabel}
+              </button>
+            ) : null}
+            <Link href={backHref} className="button-secondary !min-h-[3.5rem] !text-sm">
+              {backLabel} <ArrowRight size={16} />
+            </Link>
+          </div>
         </div>
       </SessionFrame>
     );
@@ -506,6 +525,16 @@ export function SessionRunner({
                   className="button-secondary !min-h-[3.25rem]"
                 >
                   Continue to {next.title}
+                </button>
+              ) : null}
+              {onRequestMore ? (
+                <button
+                  type="button"
+                  onClick={() => void onRequestMore()}
+                  disabled={saving}
+                  className="button-secondary !min-h-[3.25rem]"
+                >
+                  <Sparkles size={15} /> {moreLabel}
                 </button>
               ) : null}
               <button

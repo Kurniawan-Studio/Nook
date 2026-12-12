@@ -1,12 +1,15 @@
 import { isAssistantEnabled } from "@/lib/assistant";
 
 /**
- * Search inside the learner's own material.
+ * Answers one learner's question.
  *
- * The answer is grounded in the material the learner brought: nothing else is
- * sent to the model and nothing else can come back. When the assistant is not
- * available, the search still works: it looks for the words in the material
- * and shows the lines that match.
+ * When their own material covers the question, the answer comes from there
+ * and the source is named. When it does not, the assistant teaches the topic
+ * plainly and says so — that answer is the seed of the study material the
+ * learner can build from it.
+ *
+ * Without a key the search still works: it looks for the words in the
+ * material and shows the lines that match.
  */
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
@@ -23,21 +26,24 @@ export type MaterialSearchResult = {
   answer: string;
   sources: string[];
   usedAssistant: boolean;
+  /** True when the answer came from the learner's own material. */
+  fromOwnMaterial: boolean;
 };
 
 function buildPrompt(query: string, materials: SearchableMaterial[]) {
   return [
-    "You answer one learner's question using only their own material.",
+    "You answer one learner's question and teach them what they asked about.",
     "Rules:",
-    "- Use only the material below. Never add outside facts and never guess.",
-    "- If the material does not contain the answer, say so in one plain sentence and point to what it does contain.",
-    "- Answer in the same language and the same script as the question.",
+    "- If their material below answers the question, use that material. Name the material you used, like this: Source: <title>.",
+    "- If their material does not answer it, or they have no material yet, teach the topic from your own knowledge in plain, accurate, specific words.",
+    "- Never invent facts, never guess, and never leave the answer hanging.",
+    "- Answer in the same language and the same script as the question. Never switch to English.",
     "- Keep it short: at most six short sentences.",
-    "- Finish with the material you used, like this: Source: <title>",
+    "- End with one line that says where the answer came from: either 'Source: <title>' from their material, or 'New: not in your material yet'.",
     "",
     `QUESTION: ${query}`,
     "",
-    "MATERIAL:",
+    materials.length ? "THEIR MATERIAL:" : "THEY HAVE NO MATERIAL YET. TEACH THE TOPIC FROM YOUR OWN KNOWLEDGE.",
     ...materials.map(
       (material, index) =>
         `--- MATERIAL ${index + 1}: ${material.title} ---\n${material.body.slice(0, 12000)}`,
@@ -105,8 +111,9 @@ function searchByKeyword(query: string, materials: SearchableMaterial[]) {
   if (!hits.length) {
     return {
       answer:
-        "No part of your material matches that question yet. Try a different word, or add the missing part to your material.",
+        "No part of your material matches that question yet. You can still build a study set from it: press the button below and we will write the explanation, the concepts and the questions for you.",
       sources: [] as string[],
+      fromOwnMaterial: false,
     };
   }
 
@@ -114,6 +121,7 @@ function searchByKeyword(query: string, materials: SearchableMaterial[]) {
   return {
     answer: shown.map((hit) => `• ${hit.line}`).join("\n"),
     sources: [...new Set(shown.map((hit) => hit.title))],
+    fromOwnMaterial: true,
   };
 }
 
@@ -121,11 +129,15 @@ export async function searchOwnMaterial(
   query: string,
   materials: SearchableMaterial[],
 ): Promise<MaterialSearchResult> {
-  if (!materials.length) {
+  // With no material of their own, the assistant still teaches the topic. The
+  // answer is the seed of the study material the learner can build from it.
+  if (!materials.length && !isAssistantEnabled()) {
     return {
-      answer: "You have not added any material yet. Add it first, then ask anything about it.",
+      answer:
+        "You have not added any material yet. Ask your question anyway: the answer becomes your own study material in one click.",
       sources: [],
       usedAssistant: false,
+      fromOwnMaterial: false,
     };
   }
 
@@ -148,7 +160,12 @@ export async function searchOwnMaterial(
         ),
       ];
 
-      return { answer: text, sources, usedAssistant: true };
+      return {
+        answer: text,
+        sources,
+        usedAssistant: true,
+        fromOwnMaterial: sources.length > 0,
+      };
     } catch {
       // Try the next model.
     }
