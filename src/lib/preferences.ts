@@ -12,8 +12,6 @@ export const defaultPreferences: UserPreferences = {
   breakEvery: 20,
   reducedMotion: false,
   soundEffects: false,
-  reminders: false,
-  reminderTime: "19:00",
   learningGoal: "",
   weeklyDays: [1, 2, 4, 6],
 };

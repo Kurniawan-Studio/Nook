@@ -11,22 +11,11 @@ import type {
   ChallengeOption,
   DashboardData,
   Difficulty,
-  LearningGoal,
   LearningMaterial,
   MaterialSkillContext,
   UserPreferences,
   WeeklyActivity,
 } from "@/lib/types";
-
-type GoalRow = {
-  id: string;
-  title: string;
-  target_value: number;
-  current_value: number;
-  unit: "minutes" | "skills" | "sessions";
-  cadence: "daily" | "weekdays" | "weekly" | "flexible";
-  completed: boolean;
-};
 
 type AchievementRow = {
   slug: string;
@@ -236,8 +225,7 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
   const supabase = await createClient();
   // There is no shared catalogue to read any more: every number below comes
   // from the learner's own material and the sessions they finished on it.
-  const [goalsResult, eventsResult, catalogResult, statsResult] = await Promise.all([
-    supabase.from("learning_goals").select("*").eq("user_id", user.id),
+  const [eventsResult, catalogResult, statsResult] = await Promise.all([
     supabase
       .from("activity_events")
       .select("*")
@@ -249,16 +237,6 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
   ]);
 
   const stats = (statsResult.data ?? {}) as StatsPayload;
-
-  const goals: LearningGoal[] = (goalsResult.data ?? []).map((goal: GoalRow) => ({
-    id: goal.id,
-    title: goal.title,
-    target: goal.target_value,
-    current: goal.current_value,
-    unit: goal.unit,
-    cadence: goal.cadence,
-    completed: goal.completed,
-  }));
 
   const statsByAchievement = new Map((stats.achievements ?? []).map((row) => [row.slug, row]));
   const catalog: AchievementRow[] = (catalogResult.data ?? []) as AchievementRow[];
@@ -299,7 +277,6 @@ export const loadDashboardData = cache(async (): Promise<DashboardData> => {
   );
 
   return {
-    goals,
     achievements,
     weeklyActivity: weekly.length ? weekly : emptyWeek(),
     recentEvents: events,
@@ -341,8 +318,6 @@ export const loadUserPreferences = cache(async () => {
       defaults.breakEvery,
     reducedMotion: (data.reduced_motion as boolean | null) ?? defaults.reducedMotion,
     soundEffects: (data.sound_effects as boolean | null) ?? defaults.soundEffects,
-    reminders: (data.reminders_enabled as boolean | null) ?? defaults.reminders,
-    reminderTime: (data.reminder_time as string | null) ?? defaults.reminderTime,
     learningGoal: (data.learning_goal as string | null) ?? defaults.learningGoal,
     weeklyDays: (data.weekly_days as number[] | null) ?? defaults.weeklyDays,
   } satisfies UserPreferences;

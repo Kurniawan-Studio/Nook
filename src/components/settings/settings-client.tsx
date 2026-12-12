@@ -1,26 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import {
-  BellRing,
   Check,
-  ChevronRight,
   Cloud,
-  Database,
   Download,
   Eye,
   Gauge,
   KeyRound,
   LockKeyhole,
+  Loader2,
   Palette,
-  RotateCcw,
   Save,
   ShieldCheck,
   Sparkles,
   UserRound,
   Waves,
 } from "lucide-react";
-import { savePreferencesAction } from "@/lib/actions";
+import { exportMyMaterialAction, savePreferencesAction } from "@/lib/actions";
 import { ChangePinForm } from "@/components/settings/change-pin-form";
 import { useApp } from "@/providers/app-provider";
 import { cn, initials } from "@/lib/utils";
@@ -57,8 +54,10 @@ function Toggle({
 }
 
 export function SettingsClient() {
-  const { preferences, setPreferences } = useApp();
+  const { preferences, setPreferences, materials } = useApp();
   const [saved, setSaved] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [downloading, startDownload] = useTransition();
 
   async function update(patch: Partial<typeof preferences>) {
     const next = { ...preferences, ...patch };
@@ -69,26 +68,22 @@ export function SettingsClient() {
     window.setTimeout(() => setSaved(false), 2200);
   }
 
-  function clearLocalData() {
-    window.localStorage.removeItem("nook.learning-state.v1");
-    setSaved(false);
-  }
-
-  function exportData() {
-    const raw = window.localStorage.getItem("nook.learning-state.v1");
-    const payload = {
-      exportedAt: new Date().toISOString(),
-      product: "NOOK",
-      learningState: raw ? JSON.parse(raw) : null,
-      preferences,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `nook-learning-export-${new Date().toISOString().slice(0, 10)}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+  function downloadMyMaterial() {
+    setDownloadError(null);
+    startDownload(async () => {
+      const result = await exportMyMaterialAction();
+      if (!result.success) {
+        setDownloadError(result.error ?? "We couldn't download your material.");
+        return;
+      }
+      const blob = new Blob([result.text ?? ""], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `nook-my-material-${new Date().toISOString().slice(0, 10)}.md`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    });
   }
 
   return (
@@ -258,16 +253,9 @@ export function SettingsClient() {
                 {
                   icon: KeyRound,
                   title: "Subtle sound effects",
-                  copy: "Off by default. Never uses urgency or alarm sounds.",
+                  copy: "A soft tone when you answer correctly. Never an alarm.",
                   checked: preferences.soundEffects,
                   change: (value: boolean) => update({ soundEffects: value }),
-                },
-                {
-                  icon: BellRing,
-                  title: "Optional reminders",
-                  copy: "A single kind nudge. Never a missed-day warning.",
-                  checked: preferences.reminders,
-                  change: (value: boolean) => update({ reminders: value }),
                 },
               ].map((item) => (
                 <div key={item.title} className="flex items-center gap-4 py-4 first:pt-1 last:pb-1">
@@ -280,17 +268,6 @@ export function SettingsClient() {
                 </div>
               ))}
             </div>
-            {preferences.reminders && (
-              <label className="mt-5 block">
-                <span className="text-xs font-bold text-ink">Preferred reminder time</span>
-                <input
-                  type="time"
-                  value={preferences.reminderTime}
-                  onChange={(event) => void update({ reminderTime: event.target.value })}
-                  className="input-control mt-2 sm:w-52"
-                />
-              </label>
-            )}
             <div className="mt-6 flex items-center gap-3 rounded-xl border border-pine/10 bg-mint-soft p-3.5">
               {saved ? <Check size={15} className="text-pine" /> : <Save size={15} className="text-pine" />}
               <p className="text-[0.65rem] font-semibold text-pine-dark">
@@ -302,29 +279,37 @@ export function SettingsClient() {
           <article className="surface rounded-[1.7rem] p-6 sm:p-7">
             <div className="flex items-center justify-between">
               <div>
-                <p className="eyebrow">Data & account</p>
-                <h2 className="mt-1.5 font-display text-2xl font-semibold">Your learning record</h2>
+                <p className="eyebrow">Your material</p>
+                <h2 className="mt-1.5 font-display text-2xl font-semibold">Keep a copy</h2>
               </div>
-              <span className="grid size-10 place-items-center rounded-xl bg-mint text-pine"><Database size={17} /></span>
+              <span className="grid size-10 place-items-center rounded-xl bg-mint text-pine"><Download size={17} /></span>
             </div>
-            <div className="mt-5 space-y-2.5">
-              <button type="button" onClick={exportData} className="flex w-full items-center gap-3 rounded-xl border border-line bg-canvas/45 p-4 text-left transition-colors hover:bg-mint-soft">
-                <Download size={15} className="text-pine" />
-                <div className="flex-1">
-                  <p className="text-xs font-bold text-ink">Export my learning data</p>
-                  <p className="mt-0.5 text-[0.62rem] text-ink-faint">Download a readable JSON backup.</p>
-                </div>
-                <ChevronRight size={15} className="text-ink-faint" />
-              </button>
-              <button type="button" onClick={clearLocalData} className="flex w-full items-center gap-3 rounded-xl border border-line bg-canvas/45 p-4 text-left transition-colors hover:bg-danger-soft">
-                <RotateCcw size={15} className="text-danger" />
-                <div className="flex-1">
-                  <p className="text-xs font-bold text-ink">Clear this device</p>
-                  <p className="mt-0.5 text-[0.62rem] text-ink-faint">Remove the copy stored in this browser.</p>
-                </div>
-                <ChevronRight size={15} className="text-ink-faint" />
-              </button>
-            </div>
+            <p className="mt-3 text-[0.68rem] leading-5 text-ink-faint">
+              {materials.length > 0
+                ? `Download all ${materials.length} of your material as one readable file. It never leaves your device.`
+                : "Once you add material, you can download it here as one readable file."}
+            </p>
+            <button
+              type="button"
+              onClick={downloadMyMaterial}
+              disabled={downloading || materials.length === 0}
+              className="button-secondary mt-4 w-full !min-h-11 !text-xs sm:w-auto"
+            >
+              {downloading ? (
+                <>
+                  <Loader2 size={15} className="animate-spin" /> Preparing…
+                </>
+              ) : (
+                <>
+                  <Download size={15} /> Download my material
+                </>
+              )}
+            </button>
+            {downloadError ? (
+              <p className="mt-3 rounded-xl bg-danger-soft px-3.5 py-3 text-xs leading-5 text-danger">
+                {downloadError}
+              </p>
+            ) : null}
           </article>
         </div>
       </div>

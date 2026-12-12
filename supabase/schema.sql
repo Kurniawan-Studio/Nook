@@ -143,21 +143,6 @@ create table if not exists public.learning_attempts (
   primary key (user_id, challenge_id)
 );
 
-create table if not exists public.learning_goals (
-  id            text primary key,
-  user_id       uuid not null references auth.users (id) on delete cascade,
-  title         text not null check (char_length(btrim(title)) between 2 and 100),
-  target_value  integer not null check (target_value between 1 and 1000),
-  current_value integer not null default 0 check (current_value between 0 and 1000),
-  unit          text not null default 'minutes'
-                check (unit in ('minutes', 'skills', 'sessions')),
-  cadence       text not null default 'flexible'
-                check (cadence in ('daily', 'weekdays', 'weekly', 'flexible')),
-  completed     boolean not null default false,
-  created_at    timestamptz not null default now(),
-  updated_at    timestamptz not null default now()
-);
-
 create table if not exists public.user_preferences (
   user_id                uuid primary key references auth.users (id) on delete cascade,
   display_name           text not null default 'Learner'
@@ -224,8 +209,6 @@ create index if not exists learning_attempts_user_skill_idx
   on public.learning_attempts (user_id, skill_slug);
 create index if not exists learning_attempts_user_time_idx
   on public.learning_attempts (user_id, attempted_at desc);
-create index if not exists learning_goals_user_idx
-  on public.learning_goals (user_id);
 create index if not exists user_achievements_user_idx
   on public.user_achievements (user_id, achievement_id);
 create index if not exists activity_events_user_idx
@@ -250,7 +233,7 @@ declare
 begin
   foreach t in array array[
     'learning_paths', 'skills', 'challenges', 'achievements',
-    'user_skill_progress', 'learning_goals', 'user_preferences'
+    'user_skill_progress', 'user_preferences'
   ]
   loop
     execute format('drop trigger if exists %I_set_updated_at on public.%I', t, t);
@@ -272,7 +255,6 @@ alter table public.achievements       enable row level security;
 alter table public.user_skill_progress enable row level security;
 alter table public.learning_sessions  enable row level security;
 alter table public.learning_attempts  enable row level security;
-alter table public.learning_goals     enable row level security;
 alter table public.user_preferences   enable row level security;
 alter table public.user_achievements  enable row level security;
 alter table public.activity_events    enable row level security;
@@ -313,12 +295,6 @@ create policy "own rows" on public.learning_attempts
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
 
-drop policy if exists "own rows" on public.learning_goals;
-create policy "own rows" on public.learning_goals
-  for all to authenticated
-  using (user_id = (select auth.uid()))
-  with check (user_id = (select auth.uid()));
-
 drop policy if exists "own rows" on public.user_preferences;
 create policy "own rows" on public.user_preferences
   for all to authenticated
@@ -348,7 +324,7 @@ grant select on public.learning_paths, public.skills,
 
 grant select, insert, update, delete on
   public.user_skill_progress, public.learning_sessions,
-  public.learning_attempts, public.learning_goals,
+  public.learning_attempts,
   public.user_preferences, public.user_achievements,
   public.activity_events
   to authenticated;
@@ -539,199 +515,6 @@ $$;
 -- Reads every piece of learner-specific state the dashboard needs in one
 -- round trip: skill progress, the rolling7-day window, the personal best and
 -- achievement progress derived from real evidence.
-create or replace function public.nook_dashboard_stats()
-returns jsonb
-language sql
-stable
-set search_path = public, pg_temp
-as $$
-  with me as (
-    select auth.uid() as uid
-  ),
-  skill_rows as (
-    select coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'slug', p.skill_slug,
-          'mastery', p.mastery,
-          'confidence', p.confidence,
-          'attempts', p.attempts,
-          'lastPracticedAt', p.last_practiced_at
-        )
-        order by p.skill_slug
-      ),
-      '[]'::jsonb
-    ) as value
-    from public.user_skill_progress p
-    join me on p.user_id = me.uid
-  ),
-  days as (
-    select generate_series(
-      (current_date - 6)::timestamp,
-      current_date::timestamp,
-      interval '1 day'
-    )::date as day
-  ),
-  week as (
-    select d.day,
-           coalesce(sum(s.duration_minutes), 0) as minutes,
-           coalesce(sum(s.mastery_delta), 0)    as mastery_delta,
-           count(s.id)                          as sessions
-      from days d
-      left join public.learning_sessions s
-        on s.user_id = (select uid from me)
-       and s.created_at >= d.day
-       and s.created_at < d.day + 1
-     group by d.day
-     order by d.day
-  ),
-  week_json as (
-    select coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'day', case extract(dow from w.day)::int
-                   when 0 then 'Sun' when 1 then 'Mon' when 2 then 'Tue'
-                   when 3 then 'Wed' when 4 then 'Thu' when 5 then 'Fri'
-                   else 'Sat' end,
-          'date', w.day,
-          'minutes', w.minutes,
-          'masteryDelta', w.mastery_delta,
-          'sessions', w.sessions,
-          'isToday', w.day = current_date
-        )
-        order by w.day
-      ),
-      '[]'::jsonb
-    ) as value
-    from week w
-  ),
-  best as (
-    select s.duration_minutes, s.created_at
-      from public.learning_sessions s
-      join me on s.user_id = me.uid
-     order by s.duration_minutes desc, s.created_at desc
-     limit 1
-  ),
-  path_next as (
-    -- Where each learner should continue: the first skill of the path they
-    -- have not mastered yet. This is per learner, never shared.
-    select lp.slug as path_slug,
-           (
-             select s2.slug
-               from public.skills s2
-               left join public.user_skill_progress p2
-                 on p2.skill_slug = s2.slug and p2.user_id = me.uid
-              where s2.path_slug = lp.slug
-                and coalesce(p2.mastery, 0) < 90
-              order by s2.order_index
-              limit 1
-           ) as next_skill,
-           (
-             select s3.slug
-               from public.skills s3
-              where s3.path_slug = lp.slug
-              order by s3.order_index
-              limit 1
-           ) as first_skill
-      from public.learning_paths lp
-      cross join me
-  ),
-  paths_json as (
-    select coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'slug', path_slug,
-          'nextSkill', coalesce(next_skill, first_skill)
-        )
-        order by path_slug
-      ),
-      '[]'::jsonb
-    ) as value
-    from path_next
-  ),
-  evidence as (
-    select
-      (select count(*) from public.learning_sessions s where s.user_id = me.uid) as sessions,
-      (select count(distinct s.created_at::date)
-         from public.learning_sessions s where s.user_id = me.uid)              as active_days,
-      (select count(*) from public.learning_attempts a
-         where a.user_id = me.uid and a.corrected)                              as corrections,
-      (select count(*) from public.learning_attempts a
-         where a.user_id = me.uid and a.is_correct and a.difficulty = 4)        as depth,
-      (select count(*) from public.user_skill_progress p
-         where p.user_id = me.uid and p.mastery >= 50)                          as independent
-      from me
-  ),
-  path_scores as (
-    select s.path_slug,
-           count(s.slug) as total,
-           count(s.slug) filter (where coalesce(p.mastery, 0) >= 90) as mastered
-      from public.skills s
-      join public.learning_paths lp on lp.slug = s.path_slug
-      cross join me
-      left join public.user_skill_progress p
-        on p.skill_slug = s.slug and p.user_id = me.uid
-     group by s.path_slug
-  ),
-  achievement_rows as (
-    select a.slug,
-           case a.slug
-             when 'ach-first-concept' then least(1.0, e.sessions::numeric)
-             when 'ach-correction'    then least(1.0, e.corrections::numeric)
-             when 'ach-streak-free'   then least(1.0, e.active_days::numeric / 5.0)
-             when 'ach-independent'   then least(1.0, e.independent::numeric / 3.0)
-             when 'ach-depth'         then least(1.0, e.depth::numeric / 5.0)
-             when 'ach-path'          then least(1.0, coalesce(
-                     (select max(mastered::numeric / nullif(total, 0)) from path_scores), 0))
-             else 0.0
-           end as progress,
-           ua.earned_at
-      from public.achievements a
-      cross join evidence e
-      cross join me
-      left join public.user_achievements ua
-        on ua.achievement_id = a.slug and ua.user_id = me.uid
-  ),
-  achievement_json as (
-    select coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'slug', r.slug,
-          'progress', round(r.progress, 4),
-          'earned', r.earned_at is not null or r.progress >= 1,
-          'earnedAt', r.earned_at
-        )
-        order by r.slug
-      ),
-      '[]'::jsonb
-    ) as value
-    from achievement_rows r
-  )
-  select jsonb_build_object(
-    'skills', (select value from skill_rows),
-    'paths', (select value from paths_json),
-    'weekly', (select value from week_json),
-    'personalBest', coalesce(
-      (select jsonb_build_object(
-         'label', 'Longest focused session',
-         'value', b.duration_minutes || ' min',
-         'detail', 'Your deepest session so far, on ' ||
-                   case extract(dow from b.created_at::date)::int
-                     when 0 then 'Sunday'    when 1 then 'Monday'
-                     when 2 then 'Tuesday'   when 3 then 'Wednesday'
-                     when 4 then 'Thursday'  when 5 then 'Friday'
-                     else 'Saturday' end || '.'
-         )
-         from best b),
-      jsonb_build_object(
-         'label', 'Longest focused session',
-         'value', '—',
-         'detail', 'Finish a session to set your first benchmark.')
-    ),
-    'achievements', (select value from achievement_json)
-  );
-$$;
-
 -- Commits a finished session: attempts → evidence → mastery → goals → feed →
 -- achievements. Idempotent per session id, and safe against retries.
 create or replace function public.complete_learning_session(
@@ -836,25 +619,6 @@ begin
        and next_skill_slug is null;
   end if;
 
-  -- Gentle goal progress: minutes and sessions count, nothing is penalised.
-  update public.learning_goals g
-     set current_value = s.next_value,
-         completed = s.next_value >= g.target_value
-    from (
-      select id,
-             case
-               when current_value >= target_value then current_value
-               when unit = 'minutes' then least(current_value + p_duration_minutes, 1000)
-               when unit = 'sessions' then least(current_value + 1, 1000)
-               else current_value
-             end as next_value
-        from public.learning_goals
-       where user_id = v_uid
-         and unit in ('minutes', 'sessions')
-    ) s
-   where g.id = s.id
-     and g.user_id = v_uid;
-
   insert into public.activity_events (user_id, kind, title, detail, skill_slug)
   values (
     v_uid,
@@ -952,9 +716,6 @@ end;
 $$;
 
 -- API surface: signed-in learners only.
-revoke execute on function public.nook_dashboard_stats() from public, anon;
-grant  execute on function public.nook_dashboard_stats() to authenticated, service_role;
-
 revoke execute on function public.complete_learning_session(uuid, text, text, integer, jsonb)
   from public, anon;
 grant  execute on function public.complete_learning_session(uuid, text, text, integer, jsonb)
@@ -1324,25 +1085,6 @@ begin
      set mastery_delta = v_delta
    where id = p_session_id and user_id = v_uid;
 
-  -- Gentle goal progress: minutes and sessions count, nothing is penalised.
-  update public.learning_goals g
-     set current_value = s.next_value,
-         completed = s.next_value >= g.target_value
-    from (
-      select id,
-             case
-               when current_value >= target_value then current_value
-               when unit = 'minutes' then least(current_value + p_duration_minutes, 1000)
-               when unit = 'sessions' then least(current_value + 1, 1000)
-               else current_value
-             end as next_value
-        from public.learning_goals
-       where user_id = v_uid
-         and unit in ('minutes', 'sessions')
-    ) s
-   where g.id = s.id
-     and g.user_id = v_uid;
-
   insert into public.activity_events (user_id, kind, title, detail, skill_slug)
   values (
     v_uid,
@@ -1407,8 +1149,9 @@ grant execute on function public.complete_material_session(
   uuid, uuid, uuid, integer, jsonb
 ) to authenticated, service_role;
 
--- The dashboard counts both catalogue sessions and sessions on learner-owned
--- material, so weekly minutes, personal bests and milestones stay truthful.
+-- The dashboard reads the learner's own material only: weekly minutes,
+-- personal bests, corrections and milestones. The empty shared catalogue
+-- is never consulted.
 create or replace function public.nook_dashboard_stats()
 returns jsonb
 language sql
@@ -1424,23 +1167,6 @@ as $$
     union all
     select s.user_id, s.created_at, s.duration_minutes, s.mastery_delta
       from public.material_sessions s
-  ),
-  skill_rows as (
-    select coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'slug', p.skill_slug,
-          'mastery', p.mastery,
-          'confidence', p.confidence,
-          'attempts', p.attempts,
-          'lastPracticedAt', p.last_practiced_at
-        )
-        order by p.skill_slug
-      ),
-      '[]'::jsonb
-    ) as value
-    from public.user_skill_progress p
-    join me on p.user_id = me.uid
   ),
   days as (
     select generate_series(
@@ -1489,43 +1215,6 @@ as $$
      order by s.duration_minutes desc, s.created_at desc
      limit 1
   ),
-  path_next as (
-    -- Where each learner should continue: the first skill of the path they
-    -- have not mastered yet. This is per learner, never shared.
-    select lp.slug as path_slug,
-           (
-             select s2.slug
-               from public.skills s2
-               left join public.user_skill_progress p2
-                 on p2.skill_slug = s2.slug and p2.user_id = me.uid
-              where s2.path_slug = lp.slug
-                and coalesce(p2.mastery, 0) < 90
-              order by s2.order_index
-              limit 1
-           ) as next_skill,
-           (
-             select s3.slug
-               from public.skills s3
-              where s3.path_slug = lp.slug
-              order by s3.order_index
-              limit 1
-           ) as first_skill
-      from public.learning_paths lp
-      cross join me
-  ),
-  paths_json as (
-    select coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'slug', path_slug,
-          'nextSkill', coalesce(next_skill, first_skill)
-        )
-        order by path_slug
-      ),
-      '[]'::jsonb
-    ) as value
-    from path_next
-  ),
   evidence as (
     select
       (select count(*) from all_sessions s where s.user_id = me.uid) as sessions,
@@ -1546,16 +1235,6 @@ as $$
       from me
   ),
   path_scores as (
-    select s.path_slug as group_key,
-           count(s.slug) as total,
-           count(s.slug) filter (where coalesce(p.mastery, 0) >= 90) as mastered
-      from public.skills s
-      join public.learning_paths lp on lp.slug = s.path_slug
-      cross join me
-      left join public.user_skill_progress p
-        on p.skill_slug = s.slug and p.user_id = me.uid
-     group by s.path_slug
-    union all
     select m.material_id::text as group_key,
            count(m.id) as total,
            count(m.id) filter (where m.mastery >= 90) as mastered
@@ -1599,9 +1278,8 @@ as $$
     from achievement_rows r
   )
   select jsonb_build_object(
-    'skills', (select value from skill_rows),
-    'paths', (select value from paths_json),
     'weekly', (select value from week_json),
+    'corrections', (select corrections from evidence),
     'personalBest', coalesce(
       (select jsonb_build_object(
          'label', 'Longest focused session',
@@ -1613,7 +1291,7 @@ as $$
                      when 4 then 'Thursday'  when 5 then 'Friday'
                      else 'Saturday' end || '.'
          )
-         from best b),
+       from best b),
       jsonb_build_object(
          'label', 'Longest focused session',
          'value', '—',
@@ -1622,6 +1300,7 @@ as $$
     'achievements', (select value from achievement_json)
   );
 $$;
+
 
 revoke execute on function public.nook_dashboard_stats() from public, anon;
 grant execute on function public.nook_dashboard_stats() to authenticated, service_role;

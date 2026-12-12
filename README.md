@@ -23,12 +23,11 @@ NOOK is a calm, adaptive learning platform where disciplined study feels genuine
 | --- | --- |
 | `/` | One-line product introduction and a single call to action |
 | `/login` | Username + 6-digit PIN auth (no email) |
-| `/dashboard` | One focused next step, rhythm, goals, and insights |
-| `/learn` | Add your own material, browse your concepts, search |
+| `/dashboard` | One focused next step, search, rhythm, and insights |
+| `/learn` | Add, edit, delete and search your own material |
 | `/material/[skillId]` | Distraction-free session on your own material |
 | `/progress` | Mastery trajectory, concept progression, personal bests, achievements |
-| `/plan` | User-controlled goals, schedule, pace, difficulty, and breaks |
-| `/settings` | Profile, motion, reminders, privacy, export |
+| `/settings` | Profile, session defaults, motion, privacy, PIN, download |
 | `/api/progress` | Progress snapshot for the signed-in learner |
 | `/api/health` | Deployment health check |
 | `/auth/callback` | Session exchange endpoint |
@@ -37,6 +36,18 @@ Every learner starts at zero: no sample progress, no sample history, and no
 questions are invented on the fly. NOOK ships no material of its own — every
 topic a learner practises is built from material that learner added, in the
 language that learner wrote it, and only that learner can see it.
+
+### What the learner can do
+
+- **Add** material and get concepts and questions built from it, in the same
+  language and script.
+- **Edit** material later; the questions are rebuilt from the new text.
+- **Delete** material, with everything built from it.
+- **Ask** anything and get an answer from their own material only — the search
+  falls back to matching lines when the assistant is unavailable.
+- **Download** all of their material as one readable file.
+- **Practise** one concept at a time on a phone, with the original material one
+  tap away and the discussion kept in reach.
 
 For step-by-step GitHub, Supabase, and Vercel instructions, see [`DEPLOY.md`](DEPLOY.md).
 

@@ -13,7 +13,6 @@ import { emptyDashboard } from "@/lib/empty-state";
 import { defaultPreferences } from "@/lib/preferences";
 import type {
   DashboardData,
-  LearningGoal,
   LearningMaterial,
   UserPreferences,
 } from "@/lib/types";
@@ -25,7 +24,6 @@ type AppContextValue = {
   materials: LearningMaterial[];
   preferences: UserPreferences;
   setPreferences: (preferences: UserPreferences) => void;
-  setGoal: (goal: LearningGoal) => void;
   refresh: () => Promise<void>;
 };
 
@@ -144,23 +142,15 @@ export function AppProvider({
     setPreferencesState(next);
   }, []);
 
-  const setGoal = useCallback((goal: LearningGoal) => {
-    setDashboard((current) => ({
-      ...current,
-      goals: current.goals.map((item) => (item.id === goal.id ? goal : item)),
-    }));
-  }, []);
-
   const value = useMemo(
     () => ({
       dashboard,
       materials,
       preferences,
       setPreferences,
-      setGoal,
       refresh,
     }),
-    [dashboard, materials, preferences, refresh, setGoal, setPreferences],
+    [dashboard, materials, preferences, refresh, setPreferences],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

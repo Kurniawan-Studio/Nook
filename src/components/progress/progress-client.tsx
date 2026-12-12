@@ -5,28 +5,23 @@ import {
   Anchor,
   ArrowRight,
   Award,
-  BarChart3,
-  BookOpen,
   Brain,
   Check,
   Clock3,
   Compass,
   Crown,
   FileText,
-  Lightbulb,
   Layers3,
   RotateCcw,
-  Route,
   Sprout,
   Sparkles,
   TrendingUp,
-  UsersRound,
 } from "lucide-react";
 import { MasteryPill } from "@/components/mastery-pill";
 import { MasteryChart } from "@/components/progress/mastery-chart";
 import { stageForMastery } from "@/lib/learning-engine";
 import { useApp } from "@/providers/app-provider";
-import { cn, formatRelativeDate } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 const achievementIcons = {
   seed: Sprout,
@@ -128,8 +123,7 @@ export function ProgressClient() {
         </article>
       </section>
 
-      <section className="mt-5 grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
-        <article className="surface rounded-[1.7rem] p-6 sm:p-7">
+      <section className="mt-5 grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">        <article className="surface rounded-[1.7rem] p-6 sm:p-7">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="eyebrow">Skill progression</p>
@@ -242,87 +236,7 @@ export function ProgressClient() {
               Badges only reflect meaningful learning milestones. They cannot be farmed by repeating easy questions.
             </p>
           </article>
-
-          <article className="rounded-[1.7rem] bg-pine-deep p-6 text-white sm:p-7">
-            <div className="flex items-center gap-3">
-              <span className="grid size-10 place-items-center rounded-xl bg-white/10 text-[#9fd0b8]"><BarChart3 size={18} /></span>
-              <div>
-                <p className="text-xs font-bold">Honest by design</p>
-                <p className="text-[0.65rem] text-white/50">No leaderboard. No loss. No pressure.</p>
-              </div>
-            </div>
-            <p className="mt-6 font-display text-2xl leading-8 text-white/85">
-              “Take your time. Understanding matters more than speed.”
-            </p>
-            <div className="mt-6 grid grid-cols-3 gap-2 border-t border-white/10 pt-5">
-              {[
-                ["0", "streak losses"],
-                ["0", "XP points"],
-                [`${dashboard.recentEvents.length}`, "real insights"],
-              ].map(([value, label]) => (
-                <div key={label}>
-                  <p className="font-display text-xl">{value}</p>
-                  <p className="mt-0.5 text-[0.58rem] font-semibold text-white/45">{label}</p>
-                </div>
-              ))}
-            </div>
-          </article>
         </div>
-      </section>
-
-      <section className="mt-5 grid gap-5 lg:grid-cols-[0.75fr_1.25fr]">
-        <article className="surface rounded-[1.7rem] p-6 sm:p-7">
-          <p className="eyebrow">How NOOK measures growth</p>
-          <h2 className="mt-2 font-display text-2xl font-semibold">Mastery over activity</h2>
-          <div className="mt-5 space-y-4">
-            {[
-              { icon: Brain, title: "Evidence", copy: "Difficulty, correctness, confidence, and time all inform the estimate." },
-              { icon: Route, title: "Variety", copy: "Transfer across different challenges builds more confidence than repetition." },
-              { icon: UsersRound, title: "No comparison", copy: "Your trajectory is measured against your own previous understanding." },
-            ].map((item) => (
-              <div key={item.title} className="flex gap-3.5">
-                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-mint text-pine"><item.icon size={15} /></span>
-                <div>
-                  <p className="text-xs font-bold text-ink">{item.title}</p>
-                  <p className="mt-1 text-[0.65rem] leading-5 text-ink-faint">{item.copy}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-
-        <article className="surface rounded-[1.7rem] p-6 sm:p-7">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="eyebrow">Learning history</p>
-              <h2 className="mt-1.5 font-display text-2xl font-semibold">What changed recently</h2>
-            </div>
-            <BookOpen size={18} className="text-pine" />
-          </div>
-          <div className="mt-5 divide-y divide-line">
-            {dashboard.recentEvents.map((event) => {
-              const Icon = event.kind === "correction" ? RotateCcw : event.kind === "milestone" ? Sparkles : event.kind === "mastery" ? TrendingUp : BookOpen;
-              return (
-                <div key={event.id} className="flex gap-4 py-4 first:pt-1 last:pb-1">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-mint-soft text-pine"><Icon size={15} /></span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="text-xs font-bold text-ink">{event.title}</p>
-                      <span className="text-[0.6rem] font-semibold text-ink-faint">{formatRelativeDate(event.timestamp)}</span>
-                    </div>
-                    <p className="mt-1 text-[0.68rem] leading-5 text-ink-faint">{event.detail}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div className="mt-5 flex items-center gap-3 rounded-2xl border border-dashed border-line-strong p-4">
-            <Lightbulb size={16} className="shrink-0 text-[#8a6b2f]" />
-            <p className="text-[0.65rem] leading-5 text-ink-faint">
-              Notice how your last correction led to a clearer understanding. That is more valuable than a perfect answer.
-            </p>
-          </div>
-        </article>
       </section>
     </div>
   );

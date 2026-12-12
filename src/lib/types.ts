@@ -77,8 +77,6 @@ export type SessionResult = {
   skillId: string;
   durationMinutes: number;
   attempts: AttemptResult[];
-  reflection?: string;
-  mood?: "easy" | "right" | "stretched";
 };
 
 export type AttemptResult = {
@@ -90,16 +88,6 @@ export type AttemptResult = {
   timeSpentSeconds: number;
   hintsUsed: number;
   confidenceBeforeAnswer?: number;
-};
-
-export type LearningGoal = {
-  id: string;
-  title: string;
-  target: number;
-  current: number;
-  unit: "minutes" | "skills" | "sessions";
-  cadence: "daily" | "weekdays" | "weekly" | "flexible";
-  completed: boolean;
 };
 
 export type Achievement = {
@@ -138,8 +126,6 @@ export type UserPreferences = {
   breakEvery: 10 | 15 | 20 | 30;
   reducedMotion: boolean;
   soundEffects: boolean;
-  reminders: boolean;
-  reminderTime: string;
   learningGoal: string;
   weeklyDays: number[];
 };
@@ -177,7 +163,6 @@ export type MaterialSkillContext = {
 };
 
 export type DashboardData = {
-  goals: LearningGoal[];
   achievements: Achievement[];
   weeklyActivity: WeeklyActivity[];
   recentEvents: ActivityEvent[];

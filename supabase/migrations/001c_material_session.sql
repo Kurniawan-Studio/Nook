@@ -175,25 +175,6 @@ begin
      set mastery_delta = v_delta
    where id = p_session_id and user_id = v_uid;
 
-  -- Gentle goal progress: minutes and sessions count, nothing is penalised.
-  update public.learning_goals g
-     set current_value = s.next_value,
-         completed = s.next_value >= g.target_value
-    from (
-      select id,
-             case
-               when current_value >= target_value then current_value
-               when unit = 'minutes' then least(current_value + p_duration_minutes, 1000)
-               when unit = 'sessions' then least(current_value + 1, 1000)
-               else current_value
-             end as next_value
-        from public.learning_goals
-       where user_id = v_uid
-         and unit in ('minutes', 'sessions')
-    ) s
-   where g.id = s.id
-     and g.user_id = v_uid;
-
   insert into public.activity_events (user_id, kind, title, detail, skill_slug)
   values (
     v_uid,

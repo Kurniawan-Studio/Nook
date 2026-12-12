@@ -5,7 +5,6 @@ const PROTECTED_PREFIXES = [
   "/dashboard",
   "/learn",
   "/progress",
-  "/plan",
   "/settings",
   "/material",
 ];

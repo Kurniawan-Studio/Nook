@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BookPlus, Clock3, FileText, Sparkles } from "lucide-react";
+import { ArrowRight, BookPlus, FileText, Sparkles } from "lucide-react";
 import { MasteryPill } from "@/components/mastery-pill";
 import { MaterialRetryButton, materialNeedsRetry } from "@/components/material/material-retry-button";
 import { useApp } from "@/providers/app-provider";
@@ -128,34 +128,5 @@ export function MaterialsPanel() {
         </p>
       ) : null}
     </section>
-  );
-}
-
-export function MaterialNextStep() {
-  const { materials } = useApp();
-  const material = materials.find((item) => item.status === "ready");
-  const skill = material?.skills.find((item) => item.mastery < 50) ?? material?.skills[0];
-  if (!material || !skill) return null;
-
-  return (
-    <Link
-      href={`/material/${skill.id}`}
-      className="group mt-5 flex items-center justify-between gap-4 rounded-2xl border border-pine/15 bg-mint-soft px-4 py-3.5 transition-colors hover:border-pine/30"
-    >
-      <span className="min-w-0">
-        <span className="flex items-center gap-1.5 text-[0.62rem] font-bold uppercase tracking-[0.1em] text-pine">
-          <Clock3 size={12} /> Continue where you stopped
-        </span>
-        <span dir="auto" className="mt-1 block truncate text-sm font-bold text-ink">
-          {skill.title}
-        </span>
-        <span dir="auto" className="mt-0.5 block truncate text-[0.68rem] text-ink-faint">
-          {material.title}
-        </span>
-      </span>
-      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-pine text-white">
-        <ArrowRight size={16} />
-      </span>
-    </Link>
   );
 }

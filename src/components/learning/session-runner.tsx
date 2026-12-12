@@ -41,7 +41,7 @@ import type {
   Skill,
 } from "@/lib/types";
 import { useApp } from "@/providers/app-provider";
-import { cn, clamp } from "@/lib/utils";
+import { clamp } from "@/lib/utils";
 
 type Phase = "intro" | "question" | "feedback" | "break" | "complete";
 
@@ -62,8 +62,6 @@ export type SessionSavePayload = {
   sessionId: string;
   durationMinutes: number;
   attempts: AttemptResult[];
-  reflection?: string;
-  mood?: "easy" | "right" | "stretched";
 };
 
 export type SessionRunnerProps = {
@@ -154,8 +152,6 @@ export function SessionRunner({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [paused, setPaused] = useState(false);
   const [lastBreakAtSeconds, setLastBreakAtSeconds] = useState(0);
-  const [reflection, setReflection] = useState("");
-  const [mood, setMood] = useState<"easy" | "right" | "stretched" | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const sessionId = useRef("");
@@ -258,8 +254,6 @@ export function SessionRunner({
       sessionId: sessionId.current || crypto.randomUUID(),
       durationMinutes: Math.max(1, Math.round(elapsedSeconds / 60)),
       attempts,
-      reflection: reflection.trim() || undefined,
-      mood,
     };
 
     if (!committedLocally.current) {
@@ -494,41 +488,6 @@ export function SessionRunner({
                   {next ? ` You can continue to ${next.title} or return whenever it feels useful.` : " You can return whenever it feels useful."}
                 </p>
               </div>
-            </div>
-
-            <div className="mt-6 border-t border-line pt-5 sm:mt-7 sm:pt-6">
-              <label htmlFor="reflection" className="text-xs font-bold text-ink">What clicked for you?</label>
-              <textarea
-                id="reflection"
-                value={reflection}
-                onChange={(event) => setReflection(event.target.value)}
-                className="input-control mt-2 min-h-20 resize-none sm:min-h-24"
-                placeholder="Optional: a sentence is enough."
-              />
-              <p className="mt-2 text-[0.62rem] text-ink-faint">A brief reflection helps NOOK choose better follow-up ideas.</p>
-
-              <fieldset className="mt-5">
-                <legend className="text-xs font-bold text-ink">How did this session feel?</legend>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {[
-                    ["easy", "It felt easy"],
-                    ["right", "The level felt right"],
-                    ["stretched", "I was a bit stretched"],
-                  ].map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setMood(value as typeof mood)}
-                      className={cn(
-                        "rounded-full border px-3.5 py-2 text-xs font-bold transition-colors",
-                        mood === value ? "border-pine bg-mint text-pine-dark" : "border-line bg-paper text-ink-soft hover:border-sage",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
             </div>
 
             {saveError && (

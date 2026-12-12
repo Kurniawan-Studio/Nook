@@ -38,7 +38,6 @@ export async function GET() {
     dashboard,
     preferences,
     materials,
-    goals: dashboard.goals,
     recentEvents: dashboard.recentEvents,
   });
 }

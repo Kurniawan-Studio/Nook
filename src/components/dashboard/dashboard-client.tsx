@@ -11,13 +11,12 @@ import {
   Leaf,
   Lightbulb,
   Lock,
-  MoreHorizontal,
   RotateCcw,
   Sparkles,
-  Target,
   TrendingUp,
 } from "lucide-react";
 import { MaterialsPanel } from "@/components/material/materials-panel";
+import { MaterialSearch } from "@/components/material/material-search";
 import { useApp } from "@/providers/app-provider";
 import { cn, formatRelativeDate } from "@/lib/utils";
 
@@ -84,19 +83,27 @@ export function DashboardClient() {
           <div className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-mint/55 blur-3xl" />
           <div className="pointer-events-none absolute bottom-0 right-10 h-32 w-48 dot-pattern opacity-35" />
           <div className="relative">
-            <p className="eyebrow">Next step</p>
+            <p className="eyebrow">Ask your material</p>
 
-            {nextMaterial && nextSkill ? (
+            {materials.length > 0 ? (
               <>
-                <h2 dir="auto" className="mt-3 break-words text-balance font-display text-3xl font-medium sm:text-4xl">
-                  {nextSkill.title}
+                <h2 className="mt-3 text-balance font-display text-3xl font-medium sm:text-4xl">
+                  Find anything inside what you brought.
                 </h2>
-                <p dir="auto" className="mt-2 break-words text-sm leading-6 text-ink-soft">
-                  From “{nextMaterial.title}” · {nextSkill.mastery}% understood so far.
+                <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">
+                  Ask a question and get an answer from your own text only.
                 </p>
-                <Link href={`/material/${nextSkill.id}`} className="button-primary mt-6 !min-h-[3.25rem]">
-                  Continue this session <ArrowRight size={16} />
-                </Link>
+                <div className="mt-5">
+                  <MaterialSearch />
+                </div>
+                {nextSkill && nextMaterial ? (
+                  <Link
+                    href={`/material/${nextSkill.id}`}
+                    className="button-secondary mt-4 !min-h-11 !text-xs sm:!text-sm"
+                  >
+                    Continue “{nextSkill.title}” <ArrowRight size={14} />
+                  </Link>
+                ) : null}
               </>
             ) : (
               <>
@@ -105,7 +112,7 @@ export function DashboardClient() {
                 </h2>
                 <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">
                   Add what you want to understand. We will turn it into concepts and questions you
-                  can practise.
+                  can practise, and answer your questions from it.
                 </p>
                 <Link href="/learn" className="button-primary mt-6 !min-h-[3.25rem]">
                   <BookOpen size={16} /> Add my material
@@ -131,7 +138,7 @@ export function DashboardClient() {
         <MaterialsPanel />
       </section>
 
-      <section className="mt-5 grid gap-5 lg:grid-cols-[1fr_0.64fr]">
+      <section className="mt-5">
         <article className="surface rounded-[1.7rem] p-6 sm:p-7">
           <div className="flex items-center justify-between">
             <div>
@@ -185,50 +192,9 @@ export function DashboardClient() {
             })}
           </div>
         </article>
-
-        <article className="surface rounded-[1.7rem] p-6 sm:p-7">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="eyebrow">Optional goals</p>
-              <h2 className="mt-1.5 font-display text-2xl font-semibold">Your intention</h2>
-            </div>
-            <Target size={19} className="text-pine" />
-          </div>
-          <div className="mt-6 space-y-5">
-            {dashboard.goals.length === 0 && (
-              <p className="text-xs leading-5 text-ink-faint">
-                No goals yet. Goals are optional — you can add one whenever it helps.
-              </p>
-            )}
-            {dashboard.goals.map((goal) => {
-              const percent = Math.min(100, Math.round((goal.current / goal.target) * 100));
-              return (
-                <div key={goal.id}>
-                  <div className="mb-2 flex items-center justify-between gap-3">
-                    <p className="text-xs font-bold text-ink">{goal.title}</p>
-                    <p className="text-[0.65rem] font-semibold text-ink-faint">
-                      {goal.current} / {goal.target} {goal.unit}
-                    </p>
-                  </div>
-                  <div className="progress-track">
-                    <div className="progress-fill !bg-sage" style={{ width: `${percent}%` }} />
-                  </div>
-                  <p className="mt-1.5 text-[0.62rem] text-ink-faint">
-                    {goal.cadence === "flexible"
-                      ? "Whenever it feels useful"
-                      : `This ${goal.cadence}`}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-          <Link href="/plan" className="button-secondary mt-6 w-full !min-h-10 !text-xs">
-            Adjust my plan
-          </Link>
-        </article>
       </section>
 
-      <section className="mt-5 grid gap-5 lg:grid-cols-[1fr_0.64fr]">
+      <section className="mt-5">
         <article className="rounded-[1.7rem] bg-pine-deep p-6 text-white sm:p-7">
           <span className="grid size-10 place-items-center rounded-xl bg-white/10 text-[#9fd0b8]">
             <Lightbulb size={18} />
@@ -268,9 +234,9 @@ function WeeklyRhythm({
           <p className="eyebrow">Your rhythm</p>
           <h2 className="mt-1.5 font-display text-2xl font-semibold">This week</h2>
         </div>
-        <button className="button-ghost !min-h-8 !px-2" aria-label="More weekly options">
-          <MoreHorizontal size={17} />
-        </button>
+        <span className="grid size-8 place-items-center rounded-xl bg-mint text-pine">
+          <Leaf size={14} />
+        </span>
       </div>
       <div
         className="mt-7 flex h-32 items-end justify-between gap-2"

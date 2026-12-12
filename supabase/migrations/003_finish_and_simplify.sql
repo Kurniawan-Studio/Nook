@@ -1,12 +1,14 @@
--- Corrections on learner-owned material --------------------------------------
--- Paste this whole file into the SQL editor and press Run.
+-- Finish and simplify -------------------------------------------------------
+-- Paste this whole file into the SQL editor and press Run. It is safe to run
+-- twice and changes no learner's material.
 --
--- Two small fixes so the numbers on the dashboard tell the truth for learners
--- who only use their own material:
---   1. A finished session that contained a wrong answer now records a
+-- What it does:
+--   1. A finished session that contained a wrong answer records a
 --      "correction" event, so the learner can see what was worth revisiting.
 --   2. The correction milestone counts wrong answers on learner-owned
 --      material, not only on the old (now empty) shared catalogue.
+--   3. The dashboard stops reading the empty shared catalogue.
+--   4. The goals table is removed: NOOK no longer keeps separate goals.
 
 -- 1. The session function on learner-owned material ----------------------------
 create or replace function public.complete_material_session(
@@ -189,25 +191,6 @@ begin
      set mastery_delta = v_delta
    where id = p_session_id and user_id = v_uid;
 
-  -- Gentle goal progress: minutes and sessions count, nothing is penalised.
-  update public.learning_goals g
-     set current_value = s.next_value,
-         completed = s.next_value >= g.target_value
-    from (
-      select id,
-             case
-               when current_value >= target_value then current_value
-               when unit = 'minutes' then least(current_value + p_duration_minutes, 1000)
-               when unit = 'sessions' then least(current_value + 1, 1000)
-               else current_value
-             end as next_value
-        from public.learning_goals
-       where user_id = v_uid
-         and unit in ('minutes', 'sessions')
-    ) s
-   where g.id = s.id
-     and g.user_id = v_uid;
-
   insert into public.activity_events (user_id, kind, title, detail, skill_slug)
   values (
     v_uid,
@@ -272,7 +255,7 @@ grant execute on function public.complete_material_session(
   uuid, uuid, uuid, integer, jsonb
 ) to authenticated, service_role;
 
--- 2. The dashboard counts corrections on learner-owned material ----------------
+-- 2. The dashboard reads the learner's own material only ----------------------
 create or replace function public.nook_dashboard_stats()
 returns jsonb
 language sql
@@ -288,23 +271,6 @@ as $$
     union all
     select s.user_id, s.created_at, s.duration_minutes, s.mastery_delta
       from public.material_sessions s
-  ),
-  skill_rows as (
-    select coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'slug', p.skill_slug,
-          'mastery', p.mastery,
-          'confidence', p.confidence,
-          'attempts', p.attempts,
-          'lastPracticedAt', p.last_practiced_at
-        )
-        order by p.skill_slug
-      ),
-      '[]'::jsonb
-    ) as value
-    from public.user_skill_progress p
-    join me on p.user_id = me.uid
   ),
   days as (
     select generate_series(
@@ -353,41 +319,6 @@ as $$
      order by s.duration_minutes desc, s.created_at desc
      limit 1
   ),
-  path_next as (
-    select lp.slug as path_slug,
-           (
-             select s2.slug
-               from public.skills s2
-               left join public.user_skill_progress p2
-                 on p2.skill_slug = s2.slug and p2.user_id = me.uid
-              where s2.path_slug = lp.slug
-                and coalesce(p2.mastery, 0) < 90
-              order by s2.order_index
-              limit 1
-           ) as next_skill,
-           (
-             select s3.slug
-               from public.skills s3
-              where s3.path_slug = lp.slug
-              order by s3.order_index
-              limit 1
-           ) as first_skill
-      from public.learning_paths lp
-      cross join me
-  ),
-  paths_json as (
-    select coalesce(
-      jsonb_agg(
-        jsonb_build_object(
-          'slug', path_slug,
-          'nextSkill', coalesce(next_skill, first_skill)
-        )
-        order by path_slug
-      ),
-      '[]'::jsonb
-    ) as value
-    from path_next
-  ),
   evidence as (
     select
       (select count(*) from all_sessions s where s.user_id = me.uid) as sessions,
@@ -408,16 +339,6 @@ as $$
       from me
   ),
   path_scores as (
-    select s.path_slug as group_key,
-           count(s.slug) as total,
-           count(s.slug) filter (where coalesce(p.mastery, 0) >= 90) as mastered
-      from public.skills s
-      join public.learning_paths lp on lp.slug = s.path_slug
-      cross join me
-      left join public.user_skill_progress p
-        on p.skill_slug = s.slug and p.user_id = me.uid
-     group by s.path_slug
-    union all
     select m.material_id::text as group_key,
            count(m.id) as total,
            count(m.id) filter (where m.mastery >= 90) as mastered
@@ -461,9 +382,8 @@ as $$
     from achievement_rows r
   )
   select jsonb_build_object(
-    'skills', (select value from skill_rows),
-    'paths', (select value from paths_json),
     'weekly', (select value from week_json),
+    'corrections', (select corrections from evidence),
     'personalBest', coalesce(
       (select jsonb_build_object(
          'label', 'Longest focused session',
@@ -487,3 +407,8 @@ $$;
 
 revoke execute on function public.nook_dashboard_stats() from public, anon;
 grant execute on function public.nook_dashboard_stats() to authenticated, service_role;
+
+-- 3. Goals are gone ----------------------------------------------------------
+-- NOOK no longer keeps a separate list of goals, so the table is removed.
+-- The intention a learner writes in Settings stays in user_preferences.
+drop table if exists public.learning_goals;

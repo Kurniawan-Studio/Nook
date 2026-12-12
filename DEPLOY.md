@@ -28,8 +28,7 @@ SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... npm run db:apply
 The script is idempotent — running it twice is safe. It creates the shared
 content tables (`learning_paths`, `skills`, `challenges`, `achievements`), the
 per-user state tables, Row Level Security policies, the RPCs the app calls
-(`nook_dashboard_stats`, `complete_learning_session`,
-`record_challenge_attempt`) and the milestones.
+(`nook_dashboard_stats`, `complete_material_session`) and the milestones.
 
 **There is no bundled material.** The shared content tables stay empty on
 purpose: every topic a learner practises is built from material that learner
@@ -55,11 +54,17 @@ each one is safe to run on its own and safe to run twice:
 
 ### One more file to run on an existing database
 
-`supabase/migrations/003_material_corrections.sql` — paste it once into the SQL
-editor. It makes a wrong answer on learner-owned material count as a
-correction, so the "Useful corrections" number and the correction milestone
-stay truthful. It only replaces two functions, changes no data, and is safe to
-run twice.
+`supabase/migrations/003_finish_and_simplify.sql` — paste it once into the SQL
+editor. It:
+
+- makes a wrong answer on learner-owned material count as a correction, so the
+  "Useful corrections" number and the correction milestone stay truthful;
+- stops the dashboard from reading the empty shared catalogue;
+- removes the `learning_goals` table, because NOOK no longer keeps a separate
+  list of goals.
+
+It only replaces two functions and drops one empty table, changes no learner's
+material, and is safe to run twice.
 
 4. Open **Authentication → Providers → Email** and ensure it is enabled. Learners never see an email: the app maps a username + 6-digit PIN to an internal address, and the server key confirms accounts on the spot.
 5. Open **Authentication → URL Configuration**:

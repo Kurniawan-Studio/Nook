@@ -7,6 +7,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { askAssistant } from "@/lib/assistant";
 import { buildMaterialPlan } from "@/lib/material-builder";
+import { searchOwnMaterial } from "@/lib/material-search";
 import {
   createAdminClient,
   createClient,
@@ -20,7 +21,7 @@ import {
   normalizeUsername,
   usernameToEmail,
 } from "@/lib/identity";
-import type { LearningGoal, UserPreferences, AttemptResult } from "@/lib/types";
+import type { UserPreferences, AttemptResult } from "@/lib/types";
 
 export type AuthActionState = {
   error?: string;
@@ -135,8 +136,6 @@ export async function signUpAction(
         break_every_minutes: 20,
         reduced_motion: false,
         sound_effects: false,
-        reminders_enabled: false,
-        reminder_time: "19:00",
         learning_goal: "Understand what I practise, calmly",
         weekly_days: [1, 2, 4, 6],
       },
@@ -413,6 +412,158 @@ export async function rebuildMaterialAction(materialId: string) {
   return { success: true, pending: true };
 }
 
+const materialEditSchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  body: z.string().trim().min(40).max(20000),
+});
+
+/**
+ * Changes a material the learner already added. The old concepts are dropped
+ * and the questions are built again from the new text, in the background.
+ */
+export async function updateMaterialAction(
+  materialId: string,
+  input: { title: string; body: string },
+) {
+  const parsed = materialEditSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: "Add a title and a little more of your material." };
+  }
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to change your material." };
+
+  const supabase = await createClient();
+  const { data: material } = await supabase
+    .from("learning_materials")
+    .select("id, title, body")
+    .eq("id", materialId)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!material) return { success: false, error: "We couldn't find that material." };
+
+  const { error: updateError } = await supabase
+    .from("learning_materials")
+    .update({
+      title: parsed.data.title,
+      body: parsed.data.body,
+      status: "pending",
+      note: null,
+    })
+    .eq("id", material.id)
+    .eq("user_id", user.id);
+
+  if (updateError) {
+    return { success: false, error: "We couldn't save your changes. Try again." };
+  }
+
+  // The old concepts go away with the old text, so nothing stale stays on
+  // screen while the new questions are built.
+  await supabase.from("material_skills").delete().eq("material_id", material.id);
+
+  after(() =>
+    buildMaterialQuestions(supabase, {
+      materialId: material.id,
+      userId: user.id,
+      title: parsed.data.title,
+      body: parsed.data.body,
+    }),
+  );
+
+  revalidatePath("/dashboard");
+  revalidatePath("/learn");
+  return { success: true, pending: true };
+}
+
+/** Removes a material and everything that was built from it. */
+export async function deleteMaterialAction(materialId: string) {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to continue." };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("learning_materials")
+    .delete()
+    .eq("id", materialId)
+    .eq("user_id", user.id);
+
+  if (error) return { success: false, error: "We couldn't delete that material." };
+
+  revalidatePath("/dashboard");
+  revalidatePath("/learn");
+  revalidatePath("/progress");
+  return { success: true };
+}
+
+/**
+ * Collects everything the learner brought, as plain text they can keep.
+ * Only their own rows are read.
+ */
+export async function exportMyMaterialAction() {
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to download your material." };
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("learning_materials")
+    .select("title, body, created_at")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: true });
+
+  const materials = (data ?? []) as Array<{
+    title?: string;
+    body?: string;
+    created_at?: string;
+  }>;
+
+  if (!materials.length) {
+    return { success: false, error: "There is no material to download yet." };
+  }
+
+  const text = materials
+    .map((material) => {
+      const date = material.created_at ? material.created_at.slice(0, 10) : "";
+      return `${date ? `${date}\n` : ""}# ${material.title ?? "Untitled"}\n\n${material.body ?? ""}`;
+    })
+    .join("\n\n---\n\n");
+
+  return { success: true, text, count: materials.length };
+}
+
+/** Answers a question using only the learner's own material. */
+export async function searchMaterialAction(query: string) {  const parsed = z.string().trim().min(2).max(300).safeParse(query);
+  if (!parsed.success) {
+    return { success: false, error: "Ask a little more than that." };
+  }
+
+  const user = await getCurrentUser();
+  if (!user) return { success: false, error: "Sign in to search your material." };
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("learning_materials")
+    .select("id, title, body")
+    .eq("user_id", user.id)
+    .order("created_at", { ascending: false })
+    .limit(30);
+
+  const materials = (data ?? []).map((row: Record<string, unknown>) => ({
+    id: String(row.id),
+    title: String(row.title ?? ""),
+    body: String(row.body ?? ""),
+  }));
+
+  const result = await searchOwnMaterial(parsed.data, materials);
+
+  return {
+    success: true,
+    answer: result.answer,
+    sources: result.sources,
+    usedAssistant: result.usedAssistant,
+  };
+}
+
 const materialSessionSchema = z.object({
   sessionId: z.string().uuid(),
   materialId: z.string().uuid(),
@@ -469,8 +620,6 @@ const preferenceSchema = z.object({
   breakEvery: z.number().int().min(10).max(30),
   reducedMotion: z.boolean(),
   soundEffects: z.boolean(),
-  reminders: z.boolean(),
-  reminderTime: z.string().regex(/^\d{2}:\d{2}$/),
   learningGoal: z.string().trim().max(240),
   // Any subset of weekdays is valid (0 = Sunday … 6 = Saturday). The UI toggles
   // days one by one, so requiring exactly seven entries rejected every save.
@@ -498,8 +647,6 @@ export async function savePreferencesAction(preferences: UserPreferences) {
       break_every_minutes: parsed.data.breakEvery,
       reduced_motion: parsed.data.reducedMotion,
       sound_effects: parsed.data.soundEffects,
-      reminders_enabled: parsed.data.reminders,
-      reminder_time: parsed.data.reminderTime,
       learning_goal: parsed.data.learningGoal,
       weekly_days: parsed.data.weeklyDays,
     },
@@ -508,43 +655,6 @@ export async function savePreferencesAction(preferences: UserPreferences) {
   if (error) return { success: false, error: error.message };
 
   revalidatePath("/settings");
-  return { success: true, mode: "supabase" as const };
-}
-
-const goalSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().trim().min(2).max(100),
-  target: z.number().int().min(1).max(1000),
-  current: z.number().int().min(0).max(1000),
-  unit: z.enum(["minutes", "skills", "sessions"]),
-  cadence: z.enum(["daily", "weekdays", "weekly", "flexible"]),
-  completed: z.boolean(),
-});
-
-export async function saveGoalAction(goal: LearningGoal) {
-  const parsed = goalSchema.safeParse(goal);
-  if (!parsed.success) return { success: false, error: "Invalid goal." };
-
-  const user = await getCurrentUser();
-  if (!user) return { success: true, mode: "local" as const };
-
-  const supabase = await createClient();
-  const { error } = await supabase.from("learning_goals").upsert(
-    {
-      id: parsed.data.id,
-      user_id: user.id,
-      title: parsed.data.title,
-      target_value: parsed.data.target,
-      current_value: parsed.data.current,
-      unit: parsed.data.unit,
-      cadence: parsed.data.cadence,
-      completed: parsed.data.completed,
-    },
-    { onConflict: "id" },
-  );
-  if (error) return { success: false, error: error.message };
-
-  revalidatePath("/plan");
   return { success: true, mode: "supabase" as const };
 }
 

@@ -5,9 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   BookOpen,
-  CalendarRange,
   ChevronDown,
-  Compass,
   Home,
   LogOut,
   Settings,
@@ -23,14 +21,13 @@ const navigation = [
   { href: "/dashboard", label: "Today", icon: Home },
   { href: "/learn", label: "Learn", icon: BookOpen },
   { href: "/progress", label: "Progress", icon: BarChart3 },
-  { href: "/plan", label: "My plan", icon: CalendarRange },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { preferences } = useApp();
   // A session takes over the screen: no navigation competes with the question.
-  const isSession = pathname.startsWith("/material/") || pathname.startsWith("/session");
+  const isSession = pathname.startsWith("/material/");
 
   if (isSession) return <>{children}</>;
 
@@ -71,7 +68,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2 text-xs font-bold text-pine-dark">
             <Sparkles size={14} /> A calmer session
           </div>
-          <p className="mt-2 text-[0.7rem] leading-5 text-ink-faint">Your plan is ready. You can adjust the pace at any time.</p>
+          <p className="mt-2 text-[0.7rem] leading-5 text-ink-faint">
+            Your pace and session length live in Settings. Change them whenever you need.
+          </p>
         </div>
 
         <div className="mt-auto space-y-1">
@@ -114,7 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="min-h-screen pb-24 lg:pb-0">{children}</main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-paper/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl lg:hidden" aria-label="Mobile navigation">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-paper/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl lg:hidden" aria-label="Mobile navigation">
         {navigation.map((item) => {
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           const Icon = item.icon;
@@ -126,7 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           );
         })}
         <Link href="/settings" className={cn("flex flex-col items-center gap-1 rounded-xl py-1.5 text-[0.62rem] font-bold", pathname.startsWith("/settings") ? "text-pine" : "text-ink-faint")}>
-          <Compass size={18} strokeWidth={1.8} />
+          <Settings size={18} strokeWidth={1.8} />
           More
         </Link>
       </nav>
