@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/learning-engine.test.ts",
+    "test": "tsx --test src/lib/learning-engine.test.ts src/lib/security.test.ts",
     "db:apply": "node scripts/apply-supabase-schema.mjs"
   },
   "dependencies": {
@@ -22,6 +22,7 @@
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.1",
     "zod": "^4.6.7"
   },

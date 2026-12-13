@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
@@ -18,6 +20,9 @@ export async function createClient() {
   }
 
   const cookieStore = await cookies();
+  // The session is only ever read by the server, so the browser never needs
+  // to see it. Marking it this way keeps a script from copying the token out.
+  const secure = (process.env.NEXT_PUBLIC_APP_URL ?? url).startsWith("https://");
 
   return createServerClient(url, key, {
     cookies: {
@@ -27,7 +32,12 @@ export async function createClient() {
       setAll(cookiesToSet) {
         try {
           cookiesToSet.forEach(({ name, value, options }) => {
-            cookieStore.set(name, value, options);
+            cookieStore.set(name, value, {
+              ...options,
+              httpOnly: true,
+              sameSite: options.sameSite ?? "lax",
+              secure: options.secure ?? secure,
+            });
           });
         } catch {
           // Server Components cannot always mutate cookies. The auth callback

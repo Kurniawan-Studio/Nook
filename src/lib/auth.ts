@@ -1,3 +1,5 @@
+import "server-only";
+
 import { cache } from "react";
 import { createClient, isSupabaseConfigured } from "@/lib/supabase/server";
 

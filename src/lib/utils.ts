@@ -43,3 +43,27 @@ export function slugify(value: string) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 }
+
+/**
+ * A path inside this app, or the dashboard.
+ *
+ * Used for every "go here after signing in" link. Anything that is not a plain
+ * local path — `//host`, `/\host`, a full URL — is thrown away, so a crafted
+ * link can never bounce a learner to another site.
+ */
+/**
+ * Keeps a return path on this site.
+ *
+ * Browsers drop tabs and line breaks while resolving a URL, so a value like
+ * `/\t//elsewhere` looks local when it is checked but becomes a link to
+ * another site the moment a browser reads it. Those characters are removed
+ * first, then anything that is not a plain local path is ignored.
+ */
+export function safeLocalPath(value: unknown, fallback = "/dashboard") {
+  if (typeof value !== "string") return fallback;
+  const path = value.replace(/[\t\r\n]/g, "").trim();
+  if (!path.startsWith("/") || path.startsWith("//") || path.startsWith("/\\")) {
+    return fallback;
+  }
+  return path;
+}

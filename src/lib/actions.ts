@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { after } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
@@ -9,6 +10,7 @@ import { askAssistant } from "@/lib/assistant";
 import { buildMaterialPlan, buildMoreQuestions, buildMoreSkills, buildStudySet } from "@/lib/material-builder";
 import type { ChallengePlan } from "@/lib/material-builder";
 import { searchOwnMaterial } from "@/lib/material-search";
+import { checkLimit, clearFailures, rateLimit, recordFailure, slowDownMessage } from "@/lib/rate-limit";
 import {
   createAdminClient,
   createClient,
@@ -22,6 +24,7 @@ import {
   normalizeUsername,
   usernameToEmail,
 } from "@/lib/identity";
+import { safeLocalPath } from "@/lib/utils";
 import type { UserPreferences, AttemptResult } from "@/lib/types";
 
 export type AuthActionState = {
@@ -51,11 +54,56 @@ function readIdentity(formData: FormData): Identity | { error: string } {
  * local path is ignored, so a crafted link can never send them elsewhere.
  */
 function readNextPath(formData: FormData): string {
-  const value = String(formData.get("next") ?? "").trim();
-  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
-    return "/dashboard";
+  return safeLocalPath(formData.get("next"));
+}
+
+/**
+ * A 6-digit PIN is short, so a wrong one must cost something. Attempts are
+ * counted per name and per address: the first stops one account being guessed,
+ * the second stops one machine guessing many accounts. Both run the same path
+ * for a name that does not exist, so the answer never reveals which is which.
+ */
+const SIGN_IN_FAILURES_PER_NAME = 8;
+const SIGN_IN_FAILURES_PER_ADDRESS = 40;
+const SIGN_IN_WINDOW_MS = 15 * 60_000;
+
+async function callerAddress(): Promise<string | null> {
+  try {
+    const requestHeaders = await headers();
+    const forwarded =
+      requestHeaders.get("x-vercel-forwarded-for") ||
+      requestHeaders.get("x-real-ip") ||
+      requestHeaders.get("x-forwarded-for");
+    const address = forwarded?.split(",")[0]?.trim();
+    // Without a real address there is nothing to count against, and a shared
+    // fallback key would let one visitor lock out everybody else.
+    return address && address !== "unknown" ? address : null;
+  } catch {
+    return null;
   }
-  return value;
+}
+
+function tooManyAttempts(retryAfter: number) {
+  const minutes = Math.ceil(Math.min(retryAfter, 900) / 60);
+  return minutes <= 1
+    ? "Too many attempts. Try again in a minute."
+    : `Too many attempts. Try again in ${minutes} minutes.`;
+}
+
+/**
+ * Blocks a burst of AI calls from one learner. Every one of these costs a real
+ * request, so a script wearing a learner's account should not be able to run
+ * away with it.
+ */
+function aiQuota(user: { id: string }) {
+  const limit = rateLimit(`ai:${user.id}`, 12, 60_000);
+  return limit.ok ? null : slowDownMessage(limit.retryAfter);
+}
+
+/** The same idea for rows written to the library. */
+function writeQuota(user: { id: string }) {
+  const limit = rateLimit(`write:${user.id}`, 30, 60_000);
+  return limit.ok ? null : slowDownMessage(limit.retryAfter);
 }
 
 export async function signInAction(
@@ -69,12 +117,39 @@ export async function signInAction(
   const identity = readIdentity(formData);
   if ("error" in identity) return { error: identity.error };
 
+  const address = await callerAddress();
+  const byName = `signin:name:${identity.username}`;
+  const byAddress = address ? `signin:addr:${address}` : null;
+
+  const nameLimit = checkLimit(byName, SIGN_IN_FAILURES_PER_NAME);
+  const addressLimit = byAddress ? checkLimit(byAddress, SIGN_IN_FAILURES_PER_ADDRESS) : null;
+  if (!nameLimit.ok || (addressLimit && !addressLimit.ok)) {
+    return {
+      error: tooManyAttempts(Math.max(nameLimit.retryAfter, addressLimit?.retryAfter ?? 0)),
+    };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({
     email: usernameToEmail(identity.username),
     password: identity.pin,
   });
-  if (error) return { error: identityMessages.mismatch };
+  if (error) {
+    const nameFailure = recordFailure(byName, SIGN_IN_FAILURES_PER_NAME, SIGN_IN_WINDOW_MS);
+    const addressFailure = byAddress
+      ? recordFailure(byAddress, SIGN_IN_FAILURES_PER_ADDRESS, SIGN_IN_WINDOW_MS)
+      : null;
+    if (!nameFailure.ok || (addressFailure && !addressFailure.ok)) {
+      return {
+        error: tooManyAttempts(
+          Math.max(nameFailure.retryAfter, addressFailure?.retryAfter ?? 0),
+        ),
+      };
+    }
+    return { error: identityMessages.mismatch };
+  }
+
+  clearFailures(byName);
 
   revalidatePath("/", "layout");
   redirect(readNextPath(formData));
@@ -90,6 +165,13 @@ export async function signUpAction(
 
   const identity = readIdentity(formData);
   if ("error" in identity) return { error: identity.error };
+
+  // One address should not be able to mint accounts in a loop.
+  const address = await callerAddress();
+  if (address) {
+    const signUps = rateLimit(`signup:addr:${address}`, 5, 60 * 60_000);
+    if (!signUps.ok) return { error: tooManyAttempts(signUps.retryAfter) };
+  }
 
   const email = usernameToEmail(identity.username);
   let userId: string | null = null;
@@ -178,13 +260,23 @@ export async function updatePinAction(
     return { error: "Choose a PIN that is different from your current one." };
   }
 
+  // A stolen session should not be able to sit and guess the PIN it needs to
+  // keep the account for good.
+  const pinKey = `pin:${user.id}`;
+  const pinLimit = checkLimit(pinKey, SIGN_IN_FAILURES_PER_NAME);
+  if (!pinLimit.ok) return { error: tooManyAttempts(pinLimit.retryAfter) };
+
   try {
     const checker = createEphemeralClient();
     const { error: verifyError } = await checker.auth.signInWithPassword({
       email: user.email ?? "",
       password: currentPin,
     });
-    if (verifyError) return { error: "Your current PIN doesn't match." };
+    if (verifyError) {
+      const failure = recordFailure(pinKey, SIGN_IN_FAILURES_PER_NAME, SIGN_IN_WINDOW_MS);
+      if (!failure.ok) return { error: tooManyAttempts(failure.retryAfter) };
+      return { error: "Your current PIN doesn't match." };
+    }
 
     const admin = createAdminClient();
     const { error } = await admin.auth.admin.updateUserById(user.id, { password: newPin });
@@ -193,6 +285,7 @@ export async function updatePinAction(
     return { error: "Changing your PIN needs the server key configured." };
   }
 
+  clearFailures(pinKey);
   revalidatePath("/settings");
   return { success: true, message: "Your new PIN is ready. Use it next time you sign in." };
 }
@@ -220,6 +313,9 @@ export async function askForHelpAction(input: {
 
   const user = await getCurrentUser();
   if (!user) return { success: false, error: "Sign in to ask for help." };
+
+  const quota = aiQuota(user);
+  if (quota) return { success: false, error: quota };
 
   const reply = await askAssistant({
     question: parsed.data.question,
@@ -498,6 +594,9 @@ export async function createMaterialAction(input: { title: string; body: string 
   const user = await getCurrentUser();
   if (!user) return { success: false, error: "Sign in to add your own material." };
 
+  const quota = writeQuota(user);
+  if (quota) return { success: false, error: quota };
+
   const supabase = await createClient();
   const { data: material, error } = await supabase
     .from("learning_materials")
@@ -535,6 +634,9 @@ export async function createMaterialAction(input: { title: string; body: string 
 export async function rebuildMaterialAction(materialId: string) {
   const user = await getCurrentUser();
   if (!user) return { success: false, error: "Sign in to continue." };
+
+  const quota = aiQuota(user);
+  if (quota) return { success: false, error: quota };
 
   const supabase = await createClient();
   const { data: material } = await supabase
@@ -660,6 +762,9 @@ export async function generateMaterialAction(topic: string, answer?: string) {
   const user = await getCurrentUser();
   if (!user) return { success: false, error: "Sign in to build your material." };
 
+  const quota = aiQuota(user);
+  if (quota) return { success: false, error: quota };
+
   const supabase = await createClient();
 
   // What the learner already owns makes the new material fit their level.
@@ -721,6 +826,9 @@ export async function generateMaterialAction(topic: string, answer?: string) {
 export async function extendSkillAction(materialId: string, skillId: string) {
   const user = await getCurrentUser();
   if (!user) return { success: false, error: "Sign in to continue." };
+
+  const quota = aiQuota(user);
+  if (quota) return { success: false, error: quota };
 
   const supabase = await createClient();
 
@@ -840,6 +948,9 @@ export async function extendMaterialAction(materialId: string, focus?: string) {
   const user = await getCurrentUser();
   if (!user) return { success: false, error: "Sign in to continue." };
 
+  const quota = aiQuota(user);
+  if (quota) return { success: false, error: quota };
+
   const supabase = await createClient();
   const { data: material } = await supabase
     .from("learning_materials")
@@ -923,6 +1034,9 @@ export async function searchMaterialAction(query: string) {
   const user = await getCurrentUser();
   if (!user) return { success: false, error: "Sign in to search your material." };
 
+  const quota = aiQuota(user);
+  if (quota) return { success: false, error: quota };
+
   const supabase = await createClient();
   const { data } = await supabase
     .from("learning_materials")
@@ -980,7 +1094,7 @@ export async function completeMaterialSessionAction(input: {
     p_duration_minutes: parsed.data.durationMinutes,
     p_attempts: parsed.data.attempts,
   });
-  if (error) return { success: false, error: error.message };
+  if (error) return { success: false, error: "That session could not be saved. Try again in a moment." };
 
   revalidatePath("/dashboard");
   revalidatePath("/learn");
@@ -1036,7 +1150,7 @@ export async function savePreferencesAction(preferences: UserPreferences) {
     },
     { onConflict: "user_id" },
   );
-  if (error) return { success: false, error: error.message };
+  if (error) return { success: false, error: "Your settings could not be saved just now. Try again." };
 
   revalidatePath("/settings");
   return { success: true, mode: "supabase" as const };
