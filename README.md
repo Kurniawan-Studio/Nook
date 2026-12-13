@@ -94,6 +94,8 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 Optional: `GOOGLE_API_KEY` enables the assistant that answers questions, writes
 study material, and gives extra explanations and hints. The practice engine and
 the learner's own material work without it — every question keeps its own hint.
+`GOOGLE_API_KEY_2` and `GOOGLE_API_KEY_3` spread the same work over more keys:
+when one is over its allowance the next is used without the learner noticing.
 
 ## The one flow
 

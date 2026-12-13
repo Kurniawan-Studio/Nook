@@ -5,8 +5,14 @@ import "server-only";
  *
  * `throttled` marks the failures that come from the service itself — the key
  * is momentarily over its allowance — rather than from the question.
+ * `tryNextKey` marks the failures that belong to the key alone, so another
+ * key may still serve the same request.
  */
-export type ModelResult<T> = { value: T | null; throttled: boolean };
+export type ModelResult<T> = {
+  value: T | null;
+  throttled: boolean;
+  tryNextKey?: boolean;
+};
 
 /** Failures that took their whole timeout are not worth repeating. */
 const FAST_FAILURE_MS = 8_000;
@@ -33,7 +39,13 @@ export async function callAnyModel<T>(
     let throttled = false;
 
     for (const model of models) {
-      const result = await attempt(model);
+      let result: ModelResult<T>;
+      try {
+        result = await attempt(model);
+      } catch {
+        // A dropped connection behaves like a model that had nothing to say.
+        result = { value: null, throttled: false };
+      }
       if (result.throttled) throttled = true;
       if (result.value !== null) return result.value;
     }

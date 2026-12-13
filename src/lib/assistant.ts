@@ -1,5 +1,6 @@
 import "server-only";
 
+import { hasApiKey, callWithKeys, keyRefused } from "@/lib/ai-keys";
 import { callAnyModel, type ModelResult } from "@/lib/ai-retry";
 
 /**
@@ -13,13 +14,11 @@ import { callAnyModel, type ModelResult } from "@/lib/ai-retry";
  * Server-side only. The key must never reach the browser.
  */
 
-const GOOGLE_KEY = process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY;
-
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 const MODELS = ["gemini-3.5-flash", "gemini-3-flash-preview", "gemini-3.5-flash-lite"];
 
 export function isAssistantEnabled() {
-  return Boolean(GOOGLE_KEY);
+  return hasApiKey();
 }
 
 export type AssistantReply = {
@@ -55,12 +54,16 @@ function buildPrompt({
     .join("\n");
 }
 
-async function callModel(model: string, prompt: string): Promise<ModelResult<string>> {
+async function callModel(
+  model: string,
+  key: string,
+  prompt: string,
+): Promise<ModelResult<string>> {
   const response = await fetch(`${API_BASE}/models/${model}:generateContent`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-goog-api-key": GOOGLE_KEY ?? "",
+      "x-goog-api-key": key,
     },
     // A model that stops answering must not hold the learner waiting.
     signal: AbortSignal.timeout(30_000),
@@ -73,7 +76,9 @@ async function callModel(model: string, prompt: string): Promise<ModelResult<str
   });
 
   if (response.status === 429) return { value: null, throttled: true };
-  if (!response.ok) return { value: null, throttled: false };
+  if (!response.ok) {
+    return { value: null, throttled: false, tryNextKey: await keyRefused(response) };
+  }
   const payload = (await response.json()) as {
     candidates?: Array<{
       finishReason?: string;
@@ -103,18 +108,13 @@ export async function askAssistant({
   options?: string[];
   fallback: string;
 }): Promise<AssistantReply> {
-  if (!GOOGLE_KEY) return { text: fallback, source: "catalogue" };
+  if (!hasApiKey()) return { text: fallback, source: "catalogue" };
 
   const prompt = buildPrompt({ question, topic, options });
 
-  const text = await callAnyModel(MODELS, async (model) => {
-    try {
-      return await callModel(model, prompt);
-    } catch {
-      // A dropped connection behaves like a model that had nothing to say.
-      return { value: null, throttled: false };
-    }
-  });
+  const text = await callAnyModel(MODELS, (model) =>
+    callWithKeys((key) => callModel(model, key, prompt)),
+  );
 
   if (text) return { text, source: "assistant" };
 

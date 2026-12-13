@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import { callWithKeys, keyRefused } from "@/lib/ai-keys";
 import { callAnyModel, type ModelResult } from "@/lib/ai-retry";
 import { isAssistantEnabled } from "@/lib/assistant";
 
@@ -162,7 +163,9 @@ function buildPrompt(title: string, body: string) {
     `- Suggested title: ${title}`,
     "",
     "MATERIAL:",
-    body,
+    // A very long paste still has to fit in one request, and the questions
+    // come from what is read here — the opening is what carries the topic.
+    body.slice(0, 12000),
   ].join("\n");
 }
 
@@ -191,6 +194,14 @@ function buildStudyPrompt(
   context: { title: string; body: string }[],
   seed?: string,
 ) {
+  // Their older material only has to show the level and the wording to keep.
+  // A few opening lines do that; whole documents would be paid for and never
+  // read, since the new material must not repeat them anyway.
+  const shown = context.slice(0, 3).map((item) => ({
+    title: item.title,
+    body: item.body.slice(0, 3000),
+  }));
+
   return [
     "You build one learner's complete study set from a topic they asked about.",
     "Rules:",
@@ -226,8 +237,8 @@ function buildStudyPrompt(
       : "",
     seed ?? "",
     context.length ? "WHAT THEY ALREADY HAVE (context only, do not repeat):" : "",
-    ...context.map(
-      (item) => `--- ${item.title} ---\n${item.body.slice(0, 8000)}`,
+    ...shown.map(
+      (item) => `--- ${item.title} ---\n${item.body}`,
     ),
   ]
     .filter(Boolean)
@@ -311,6 +322,7 @@ function buildMoreQuestionsPrompt({
 
 async function callModel<T>(
   model: string,
+  key: string,
   prompt: string,
   schema: unknown = RESPONSE_SCHEMA,
   parser: (raw: unknown) => T = ((raw: unknown) =>
@@ -321,7 +333,7 @@ async function callModel<T>(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-goog-api-key": process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY ?? "",
+      "x-goog-api-key": key,
     },
     // A model that stops answering must not hold the learner waiting.
     signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
@@ -337,7 +349,9 @@ async function callModel<T>(
   });
 
   if (response.status === 429) return { value: null, throttled: true };
-  if (!response.ok) return { value: null, throttled: false };
+  if (!response.ok) {
+    return { value: null, throttled: false, tryNextKey: await keyRefused(response) };
+  }
   const payload = (await response.json()) as {
     candidates?: Array<{
       finishReason?: string;
@@ -356,20 +370,6 @@ async function callModel<T>(
   } catch {
     return { value: null, throttled: false };
   }
-}
-
-/** One attempt of a model loop: returns what to keep, or nothing to try again. */
-async function attemptModel<T>(
-  models: readonly string[],
-  run: (model: string) => Promise<ModelResult<T>>,
-): Promise<T | null> {
-  return callAnyModel(models, async (model) => {
-    try {
-      return await run(model);
-    } catch {
-      return { value: null, throttled: false };
-    }
-  });
 }
 
 /** Same text, ignoring case, spacing and punctuation. */
@@ -484,13 +484,15 @@ export async function buildMaterialPlan({
   if (!isAssistantEnabled()) return null;
 
   const prompt = buildPrompt(title, body);
-  return attemptModel(MODELS, async (model) => {
-    const result = await callModel<MaterialPlan>(model, prompt);
-    if (!result.value) return result;
+  return callAnyModel(MODELS, (model) =>
+    callWithKeys(async (key) => {
+      const result = await callModel<MaterialPlan>(model, key, prompt);
+      if (!result.value) return result;
 
-    const skills = usableSkills(result.value.skills);
-    return { value: skills.length ? { skills } : null, throttled: false };
-  });
+      const skills = usableSkills(result.value.skills);
+      return { value: skills.length ? { skills } : null, throttled: false };
+    }),
+  );
 }
 
 /**
@@ -511,24 +513,27 @@ export async function buildStudySet({
   if (!isAssistantEnabled()) return null;
 
   const prompt = buildStudyPrompt(topic, context, seed);
-  return attemptModel(MODELS, async (model) => {
-    const result = await callModel<StudySet>(
-      model,
-      prompt,
-      RESPONSE_SCHEMA_STUDY,
-      (raw) => studySetSchema.parse(raw),
-      16384,
-    );
-    if (!result.value) return result;
+  return callAnyModel(MODELS, (model) =>
+    callWithKeys(async (key) => {
+      const result = await callModel<StudySet>(
+        model,
+        key,
+        prompt,
+        RESPONSE_SCHEMA_STUDY,
+        (raw) => studySetSchema.parse(raw),
+        16384,
+      );
+      if (!result.value) return result;
 
-    const skills = usableSkills(result.value.skills);
-    if (!skills.length) return { value: null, throttled: false };
+      const skills = usableSkills(result.value.skills);
+      if (!skills.length) return { value: null, throttled: false };
 
-    return {
-      value: { title: result.value.title, body: result.value.body, skills },
-      throttled: false,
-    };
-  });
+      return {
+        value: { title: result.value.title, body: result.value.body, skills },
+        throttled: false,
+      };
+    }),
+  );
 }
 
 /**
@@ -548,19 +553,22 @@ export async function buildMoreSkills({
 
   const prompt = buildMorePrompt({ title, body, focus });
 
-  return attemptModel(MODELS, async (model) => {
-    const result = await callModel<StudySet>(
-      model,
-      prompt,
-      RESPONSE_SCHEMA_STUDY,
-      (raw) => studySetSchema.parse(raw),
-      12288,
-    );
-    if (!result.value) return { value: null, throttled: result.throttled };
+  return callAnyModel(MODELS, (model) =>
+    callWithKeys(async (key) => {
+      const result = await callModel<StudySet>(
+        model,
+        key,
+        prompt,
+        RESPONSE_SCHEMA_STUDY,
+        (raw) => studySetSchema.parse(raw),
+        12288,
+      );
+      if (!result.value) return { value: null, throttled: result.throttled };
 
-    const skills = usableSkills(result.value.skills);
-    return { value: skills.length ? skills : null, throttled: false };
-  });
+      const skills = usableSkills(result.value.skills);
+      return { value: skills.length ? skills : null, throttled: false };
+    }),
+  );
 }
 
 /**
@@ -578,18 +586,21 @@ export async function buildMoreQuestions({
 
   const prompt = buildMoreQuestionsPrompt({ body, focus });
 
-  return attemptModel(MODELS, async (model) => {
-    const result = await callModel<StudySet>(
-      model,
-      prompt,
-      RESPONSE_SCHEMA_STUDY,
-      (raw) => studySetSchema.parse(raw),
-      8192,
-    );
-    if (!result.value) return { value: null, throttled: result.throttled };
+  return callAnyModel(MODELS, (model) =>
+    callWithKeys(async (key) => {
+      const result = await callModel<StudySet>(
+        model,
+        key,
+        prompt,
+        RESPONSE_SCHEMA_STUDY,
+        (raw) => studySetSchema.parse(raw),
+        8192,
+      );
+      if (!result.value) return { value: null, throttled: result.throttled };
 
-    const skills = usableSkills(result.value.skills);
-    const challenges = skills.flatMap((skill) => skill.challenges);
-    return { value: challenges.length ? challenges : null, throttled: false };
-  });
+      const skills = usableSkills(result.value.skills);
+      const challenges = skills.flatMap((skill) => skill.challenges);
+      return { value: challenges.length ? challenges : null, throttled: false };
+    }),
+  );
 }

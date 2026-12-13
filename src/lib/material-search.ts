@@ -1,5 +1,6 @@
 import "server-only";
 
+import { callWithKeys, keyRefused } from "@/lib/ai-keys";
 import { callAnyModel, type ModelResult } from "@/lib/ai-retry";
 import { isAssistantEnabled } from "@/lib/assistant";
 
@@ -34,6 +35,11 @@ export type MaterialSearchResult = {
 };
 
 function buildPrompt(query: string, materials: SearchableMaterial[]) {
+  // Only the closest few matter here, and only their opening lines: this is
+  // an answer, not a rebuild of the material, so the rest would be paid for
+  // without ever being read.
+  const shown = materials.slice(0, 6);
+
   return [
     "You answer one learner's question about a topic they are studying.",
     "Rules:",
@@ -49,29 +55,37 @@ function buildPrompt(query: string, materials: SearchableMaterial[]) {
     `QUESTION: ${query}`,
     "",
     materials.length ? "THEIR MATERIAL:" : "THEY HAVE NO MATERIAL YET. TEACH THE TOPIC FROM YOUR OWN KNOWLEDGE.",
-    ...materials.map(
+    ...shown.map(
       (material, index) =>
-        `--- MATERIAL ${index + 1}: ${material.title} ---\n${material.body.slice(0, 12000)}`,
+        `--- MATERIAL ${index + 1}: ${material.title} ---\n${material.body.slice(0, 3000)}`,
     ),
   ].join("\n");
 }
 
-async function callModel(model: string, prompt: string): Promise<ModelResult<string>> {
+async function callModel(
+  model: string,
+  key: string,
+  prompt: string,
+): Promise<ModelResult<string>> {
   const response = await fetch(`${API_BASE}/models/${model}:generateContent`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-goog-api-key": process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY ?? "",
+      "x-goog-api-key": key,
     },
     signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 900 },
+      // An answer is three short sentences; the budget only has to cover the
+      // model's own reasoning on top of that.
+      generationConfig: { temperature: 0.2, maxOutputTokens: 600 },
     }),
   });
 
   if (response.status === 429) return { value: null, throttled: true };
-  if (!response.ok) return { value: null, throttled: false };
+  if (!response.ok) {
+    return { value: null, throttled: false, tryNextKey: await keyRefused(response) };
+  }
   const payload = (await response.json()) as {
     candidates?: Array<{
       finishReason?: string;
@@ -155,14 +169,9 @@ export async function searchOwnMaterial(
   }
 
   const prompt = buildPrompt(query, materials);
-  const text = await callAnyModel(MODELS, async (model) => {
-    try {
-      return await callModel(model, prompt);
-    } catch {
-      // A dropped connection behaves like a model that had nothing to say.
-      return { value: null, throttled: false };
-    }
-  });
+  const text = await callAnyModel(MODELS, (model) =>
+    callWithKeys((key) => callModel(model, key, prompt)),
+  );
 
   if (text) {
     const sources = [

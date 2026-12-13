@@ -93,11 +93,15 @@ SUPABASE_SERVICE_ROLE_KEY=sb_secret_...
 NEXT_PUBLIC_APP_URL=https://YOUR-VERCEL-APP.vercel.app
 NEXT_PUBLIC_APP_NAME=NOOK
 GOOGLE_API_KEY=...            # optional: in-session assistant
+GOOGLE_API_KEY_2=...          # optional: a second key, used when the first is over its allowance
 ```
 
 `GOOGLE_API_KEY` is only read on the server. It powers the assistant that
 answers a learner's question, writes the study set when they press "Oke", and
-gives extra explanations and hints. It never reaches the browser.
+gives extra explanations and hints. It never reaches the browser. Adding
+`GOOGLE_API_KEY_2` (and `_3`) spreads the same work across keys: a key that is
+momentarily over its allowance is skipped instead of failing the answer, and
+the usage is shared between them.
 
 6. Deploy.
 7. After the first deployment, add the final production domain to Supabase URL Configuration and redeploy if necessary.
